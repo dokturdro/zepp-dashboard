@@ -1,10 +1,12 @@
-"""Zepp account credentials kept in the OS credential store (Windows Credential Manager)."""
+"""Zepp account credentials and session kept in the OS credential store (Windows Credential Manager)."""
 
 import keyring
 
 SERVICE = "zepp-dashboard"
 # keyring stores passwords per (service, username); this fixed slot remembers which email is in use.
 EMAIL_SLOT = "account-email"
+APP_TOKEN_SLOT = "app-token"
+USER_ID_SLOT = "user-id"
 
 
 class MissingCredentialsError(Exception):
@@ -23,3 +25,17 @@ def load() -> tuple[str, str]:
     if not email or not password:
         raise MissingCredentialsError()
     return email, password
+
+
+def save_session(app_token: str, user_id: str) -> None:
+    keyring.set_password(SERVICE, APP_TOKEN_SLOT, app_token)
+    keyring.set_password(SERVICE, USER_ID_SLOT, user_id)
+
+
+def load_session() -> tuple[str, str] | None:
+    """The stored app token and user id, or None before the first login."""
+    app_token = keyring.get_password(SERVICE, APP_TOKEN_SLOT)
+    user_id = keyring.get_password(SERVICE, USER_ID_SLOT)
+    if not app_token or not user_id:
+        return None
+    return app_token, user_id

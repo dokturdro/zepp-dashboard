@@ -1,7 +1,7 @@
 """Client for the unofficial Zepp cloud API used by the Zepp app.
 
 Login is delegated to huami-token; the data endpoints are reverse-engineered and can change
-without notice. This module only handles transport; decoding lives in `metrics`.
+without notice. This module handles transport and the session; decoding lives in `metrics` and `workouts`.
 """
 
 from datetime import date
@@ -11,6 +11,8 @@ from typing import Any
 import requests
 from huami_token.zepp import ZeppSession
 
+from zepp_dashboard import credentials
+
 BASE_URL = "https://api-mifit.zepp.com"
 TIMEOUT_SECONDS = 30
 EVENTS_PAGE_SIZE = 1000
@@ -18,13 +20,25 @@ EVENTS_PAGE_SIZE = 1000
 JsonObject = dict[str, Any]
 
 
-class ZeppApi:
-    def __init__(self, email: str, password: str) -> None:
-        self._session = ZeppSession(email, password)
-        self._session.login()
+def log_in(email: str, password: str) -> tuple[str, str]:
+    """Start a new session, store it and return its app token and user id.
 
-    def logout(self) -> None:
-        self._session.logout()
+    huami-token logs in as the Zepp phone app, and a new login appears to sign the phone app out.
+    """
+    session = ZeppSession(email, password)
+    session.login()
+    credentials.save_session(session.app_token, session.user_id)
+    return session.app_token, session.user_id
+
+
+class ZeppApi:
+    """Reuses the stored session, logging in only when there is none or Zepp rejects it.
+
+    The session is never logged out, so the phone app stays signed in between dashboard runs.
+    """
+
+    def __init__(self) -> None:
+        self._app_token, self._user_id = credentials.load_session() or log_in(*credentials.load())
 
     def band_data(self, query_type: str, start: date, end: date) -> list[JsonObject]:
         """Daily band records; `query_type` is "summary" or "detail" (adds per-minute data)."""
@@ -33,7 +47,7 @@ class ZeppApi:
             {
                 "query_type": query_type,
                 "device_type": "android_phone",
-                "userid": self._session.user_id,
+                "userid": self._user_id,
                 "from_date": start.isoformat(),
                 "to_date": end.isoformat(),
             },
@@ -51,7 +65,7 @@ class ZeppApi:
         if sub_type:
             params["subType"] = sub_type
         while True:
-            page = self._get(f"/users/{self._session.user_id}/events", params)["items"]
+            page = self._get(f"/users/{self._user_id}/events", params)["items"]
             items.extend(page)
             if len(page) < EVENTS_PAGE_SIZE:
                 return items
@@ -63,7 +77,7 @@ class ZeppApi:
         Pages continue from the `next` track id until it is -1.
         """
         items: list[JsonObject] = []
-        params = {"userid": self._session.user_id}
+        params = {"userid": self._user_id}
         while True:
             data = self._get("/v1/sport/run/history.json", params)["data"]
             items.extend(data["summary"])
@@ -79,11 +93,11 @@ class ZeppApi:
         response = self._request(path, params)
         if response.status_code == HTTPStatus.UNAUTHORIZED:
             # App tokens expire after some weeks; a fresh login gets a new one.
-            self._session.login()
+            self._app_token, self._user_id = log_in(*credentials.load())
             response = self._request(path, params)
         response.raise_for_status()
         return response.json()
 
     def _request(self, path: str, params: dict[str, Any]) -> requests.Response:
-        headers = {"apptoken": self._session.app_token, "appPlatform": "web", "appname": "com.xiaomi.hm.health"}
+        headers = {"apptoken": self._app_token, "appPlatform": "web", "appname": "com.xiaomi.hm.health"}
         return requests.get(BASE_URL + path, params=params, headers=headers, timeout=TIMEOUT_SECONDS)

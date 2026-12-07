@@ -11,6 +11,8 @@ uv run zepp-dashboard login   # once: verifies and stores email + password in Wi
 uv run zepp-dashboard serve   # opens http://127.0.0.1:8765; if already running, just opens it
 ```
 
+Logging in to Zepp signs the Zepp phone app out, so the dashboard keeps its session in Credential Manager and only logs in again when Zepp rejects it.
+
 For a desktop shortcut, point it at `uv run --project <path-to-this-repo> zepp-dashboard serve` with a minimized window. Closing that window stops the dashboard.
 
 Data is fetched live on each page load; a 90-day view takes about 20 seconds.

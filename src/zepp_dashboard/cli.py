@@ -6,11 +6,10 @@ import webbrowser
 from urllib.error import URLError
 from urllib.request import urlopen
 
-from huami_token.zepp import ZeppSession
 from loguru import logger
 
 from zepp_dashboard import credentials, server
-from zepp_dashboard.zepp_api import ZeppApi
+from zepp_dashboard.zepp_api import ZeppApi, log_in
 
 # huami-token logs session tokens at debug level; keep them off the console.
 logger.disable("huami_token")
@@ -20,7 +19,7 @@ def login() -> None:
     email = input("Zepp account email: ").strip()
     password = getpass.getpass("Zepp password (input hidden): ")
     # Verify before storing, so a typo doesn't burn login attempts on every dashboard start.
-    ZeppSession(email, password).login()
+    log_in(email, password)
     credentials.save(email, password)
     print("Login verified. Credentials saved to Windows Credential Manager.")
 
@@ -31,16 +30,13 @@ def serve(port: int) -> None:
     if is_running(url):
         webbrowser.open(url)
         return
-    api = ZeppApi(*credentials.load())
-    http_server = server.create(api, port)
+    http_server = server.create(ZeppApi(), port)
     print(f"Dashboard running at {url} (Ctrl+C or close this window to stop)")
     webbrowser.open(url)
     try:
         http_server.serve_forever()
     except KeyboardInterrupt:
         pass
-    finally:
-        api.logout()
 
 
 def is_running(url: str) -> bool:
