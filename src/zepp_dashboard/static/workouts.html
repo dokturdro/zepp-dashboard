@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workouts</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 8px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--grid); }
+  th { color: var(--text-secondary); font-weight: 600; }
+  th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover, tbody tr[aria-selected="true"] { background: var(--surface-hover); }
+  #detail { margin-bottom: 16px; }
+  #detail .tiles { margin: 12px 0 16px; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+  #detail .tile-value { font-size: 24px; }
+  /* Below 50% is outside Zepp's zones, so it is neutral; the zones form one ordinal blue ramp. */
+  :root { --zone-0: #d6d6d6; --zone-1: #84b9f3; --zone-2: #519ced; --zone-3: #257de0; --zone-4: #1b64be; --zone-5: #0f4a96; }
+  @media (prefers-color-scheme: dark) {
+    :root { --zone-0: #3a3a3a; --zone-1: #1757ac; --zone-2: #338ced; --zone-3: #6aabf1; --zone-4: #9dc8f7; --zone-5: #cce3fd; }
+  }
+  #zones { margin-bottom: 16px; }
+  .zone-bar { display: flex; gap: 2px; height: 28px; margin-bottom: 12px; }
+  .zone-bar div { border-radius: 4px; }
+  .zone-legend { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none; }
+  .zone-legend li { display: flex; align-items: center; gap: 8px; }
+  .zone-swatch { width: 12px; height: 12px; border-radius: 3px; }
+  .zone-legend .num { font-variant-numeric: tabular-nums; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="/static/charts.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <nav><a href="/">Daily health</a><a href="/workouts" aria-current="page">Workouts</a></nav>
+    <label>Type <select id="type"><option value="">All</option></select></label>
+  </header>
+  <p id="error" hidden></p>
+  <section class="card" id="detail" hidden>
+    <h2 id="detail-title"></h2>
+    <div class="tiles" id="detail-tiles"></div>
+    <div id="zones">
+      <h2>Heart rate zones (moving time)</h2>
+      <div class="zone-bar" id="zone-bar"></div>
+      <ul class="zone-legend" id="zone-legend"></ul>
+    </div>
+    <h2>Heart rate (bpm)</h2>
+    <div class="chart"><canvas id="workoutHeartRate"></canvas></div>
+  </section>
+  <section class="card table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th><th>Type</th><th class="num">Duration</th><th class="num">Distance</th>
+          <th class="num">Avg speed</th><th class="num">Avg HR</th><th class="num">Max HR</th><th class="num">Calories</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p class="muted" id="status">Loading workouts…</p>
+  </section>
+</main>
+<script>
+// Zepp's names for its zones, which start at 50/60/70/80/90% of max heart rate.
+const ZONE_NAMES = ["Below 50%", "Warm-up", "Fat burning", "Aerobic", "Anaerobic", "VO2 max"];
+
+let allWorkouts = [];
+let selectedRow = null;
+let selectedHeartRate = null;
+
+function formatDuration(seconds) {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = String(Math.floor(seconds % 3600 / 60)).padStart(hours ? 2 : 1, "0");
+  const rest = String(seconds % 60).padStart(2, "0");
+  return hours ? `${hours}:${minutes}:${rest}` : `${minutes}:${rest}`;
+}
+
+function formatStart(timestamp) {
+  return new Date(timestamp * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+}
+
+// Distance-based columns are blank for workouts without GPS distance (e.g. strength training).
+function columns(workout) {
+  const hasDistance = workout.distanceMeters > 0;
+  return [
+    { text: formatStart(workout.start) },
+    { text: workout.type },
+    { text: formatDuration(workout.durationSeconds), num: true },
+    { text: hasDistance ? `${(workout.distanceMeters / 1000).toFixed(1)} km` : "–", num: true },
+    { text: hasDistance ? `${(workout.distanceMeters / workout.durationSeconds * 3.6).toFixed(1)} km/h` : "–", num: true },
+    { text: workout.avgHeartRate || "–", num: true },
+    { text: workout.maxHeartRate || "–", num: true },
+    { text: workout.calories, num: true },
+  ];
+}
+
+function renderRows() {
+  const type = document.getElementById("type").value;
+  const shown = allWorkouts.filter(workout => !type || workout.type === type);
+  document.getElementById("rows").replaceChildren(...shown.map(workout => {
+    const row = document.createElement("tr");
+    for (const { text, num } of columns(workout)) {
+      const cell = row.insertCell();
+      cell.textContent = text;
+      if (num) cell.className = "num";
+    }
+    row.addEventListener("click", () => showDetail(workout, row));
+    return row;
+  }));
+  const status = document.getElementById("status");
+  status.textContent = shown.length ? `${shown.length} workouts` : "No workouts";
+}
+
+function zoneRange(zones, index) {
+  if (index === 0) return `< ${zones[1].minBpm} bpm`;
+  if (index === zones.length - 1) return `${zones[index].minBpm}+ bpm`;
+  return `${zones[index].minBpm}–${zones[index + 1].minBpm - 1} bpm`;
+}
+
+// Workouts recorded without heart rate have no zone time, so the section is hidden for them.
+function renderZones(zones) {
+  const total = zones.reduce((sum, zone) => sum + zone.seconds, 0);
+  document.getElementById("zones").hidden = total === 0;
+  if (!total) return;
+  const parts = zones.map((zone, index) => ({
+    ...zone,
+    name: ZONE_NAMES[index],
+    range: zoneRange(zones, index),
+    color: `var(--zone-${index})`,
+    share: `${Math.round(zone.seconds / total * 100)}%`,
+  }));
+  document.getElementById("zone-bar").replaceChildren(...parts.filter(part => part.seconds).map(part => {
+    const block = document.createElement("div");
+    block.style.flex = part.seconds;
+    block.style.background = part.color;
+    block.title = `${part.name} (${part.range}): ${formatDuration(part.seconds)}, ${part.share}`;
+    return block;
+  }));
+  document.getElementById("zone-legend").replaceChildren(...parts.map(part => {
+    const item = document.createElement("li");
+    item.innerHTML = `<span class="zone-swatch"></span><span></span><span class="muted num"></span>`;
+    const [swatch, name, value] = item.children;
+    swatch.style.background = part.color;
+    name.textContent = `${part.name} · ${part.range}`;
+    value.textContent = `${formatDuration(part.seconds)} · ${part.share}`;
+    return item;
+  }));
+}
+
+function renderDetailChart() {
+  if (!selectedHeartRate) return;
+  renderChart(
+    "workoutHeartRate", "line",
+    selectedHeartRate.map(point => formatDuration(point.elapsed)),
+    selectedHeartRate.map(point => point.value),
+  );
+}
+
+async function showDetail(workout, row) {
+  selectedRow?.removeAttribute("aria-selected");
+  row.setAttribute("aria-selected", "true");
+  selectedRow = row;
+
+  const detail = document.getElementById("detail");
+  document.getElementById("detail-title").textContent = `${workout.type} · ${formatStart(workout.start)}`;
+  const [, , duration, distance, speed, avgHr, maxHr, calories] = columns(workout);
+  const tiles = [
+    ["Duration", duration.text], ["Distance", distance.text], ["Avg speed", speed.text],
+    ["Avg HR", avgHr.text], ["Max HR", maxHr.text], ["Calories", calories.text],
+  ];
+  document.getElementById("detail-tiles").replaceChildren(...tiles.map(([label, value]) => {
+    const tile = document.createElement("div");
+    tile.innerHTML = `<div class="tile-label"></div><div class="tile-value"></div>`;
+    tile.querySelector(".tile-label").textContent = label;
+    tile.querySelector(".tile-value").textContent = value;
+    return tile;
+  }));
+  renderZones(workout.heartRateZones);
+  detail.hidden = false;
+  detail.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  const params = new URLSearchParams({ trackid: workout.trackId, source: workout.source });
+  const data = await fetchJson(`/api/workouts/detail?${params}`);
+  if (!data || selectedRow !== row) return;
+  selectedHeartRate = data.heartRate;
+  renderDetailChart();
+}
+
+async function load() {
+  allWorkouts = await fetchJson("/api/workouts") ?? [];
+  const types = [...new Set(allWorkouts.map(workout => workout.type))].sort();
+  document.getElementById("type").append(...types.map(type => new Option(type, type)));
+  renderRows();
+}
+
+document.getElementById("type").addEventListener("change", renderRows);
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", renderDetailChart);
+load();
+</script>
+</body>
+</html>

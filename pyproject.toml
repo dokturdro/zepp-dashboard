@@ -1,0 +1,26 @@
+[project]
+name = "zepp-dashboard"
+version = "0.1.0"
+description = "Local dashboard for Amazfit health data from the Zepp cloud"
+readme = "README.md"
+authors = [
+    { name = "dokturdro", email = "m.dro@vivaldi.net" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "huami-token>=0.8.0",
+    "keyring>=25.7.0",
+    "loguru>=0.7.3",
+]
+
+[project.scripts]
+zepp-dashboard = "zepp_dashboard.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.12.6,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

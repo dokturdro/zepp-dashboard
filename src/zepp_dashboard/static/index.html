@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Health Dashboard</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="/static/charts.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <nav><a href="/" aria-current="page">Daily health</a><a href="/workouts">Workouts</a></nav>
+    <label>Range
+      <select id="days">
+        <option value="7">7 days</option>
+        <option value="30" selected>30 days</option>
+        <option value="90">90 days</option>
+      </select>
+    </label>
+  </header>
+  <p id="error" hidden></p>
+  <section class="tiles" id="tiles"></section>
+  <section class="charts">
+    <div class="card"><h2>Heart rate, last 24 hours (bpm)</h2><div class="chart"><canvas id="heartRate24h"></canvas></div></div>
+    <div class="card"><h2>Steps per day</h2><div class="chart"><canvas id="steps"></canvas></div></div>
+    <div class="card"><h2>Sleep per night (hours)</h2><div class="chart"><canvas id="sleepHours"></canvas></div></div>
+    <div class="card"><h2>Resting heart rate (bpm)</h2><div class="chart"><canvas id="restingHeartRate"></canvas></div></div>
+    <div class="card"><h2>Blood oxygen, daily average (%)</h2><div class="chart"><canvas id="spo2"></canvas></div></div>
+    <div class="card"><h2>Stress, daily average (0–100)</h2><div class="chart"><canvas id="stress"></canvas></div></div>
+  </section>
+</main>
+<script>
+const TILES = [
+  { key: "steps", label: "Steps today", unit: "" },
+  { key: "sleepHours", label: "Last sleep", unit: "h" },
+  { key: "restingHeartRate", label: "Resting heart rate", unit: "bpm" },
+  { key: "spo2", label: "Blood oxygen", unit: "%" },
+];
+const DAILY_CHARTS = [
+  { key: "steps", type: "bar" },
+  { key: "sleepHours", type: "bar" },
+  { key: "restingHeartRate", type: "line" },
+  { key: "spo2", type: "line" },
+  { key: "stress", type: "line" },
+];
+
+function renderTiles(data) {
+  document.getElementById("tiles").replaceChildren(...TILES.map(({ key, label, unit }) => {
+    const latest = data[key].at(-1);
+    const tile = document.createElement("div");
+    tile.className = "card";
+    tile.innerHTML = `<div class="tile-label"></div><div class="tile-value"></div>`;
+    tile.querySelector(".tile-label").textContent = latest ? `${label} · ${latest.day}` : label;
+    tile.querySelector(".tile-value").innerHTML = latest
+      ? `${latest.value.toLocaleString()} <span class="tile-unit">${unit}</span>`
+      : "–";
+    return tile;
+  }));
+}
+
+function formatTime(timestamp) {
+  return new Date(timestamp * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+async function load() {
+  const data = await fetchJson(`/api/dashboard?days=${document.getElementById("days").value}`);
+  if (!data) return;
+  renderTiles(data);
+  for (const { key, type } of DAILY_CHARTS) {
+    renderChart(key, type, data[key].map(point => point.day), data[key].map(point => point.value));
+  }
+  const heartRate = data.heartRate24h;
+  renderChart("heartRate24h", "line", heartRate.map(point => formatTime(point.timestamp)), heartRate.map(point => point.value));
+}
+
+document.getElementById("days").addEventListener("change", load);
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", load);
+load();
+</script>
+</body>
+</html>
