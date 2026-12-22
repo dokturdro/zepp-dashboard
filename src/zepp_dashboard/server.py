@@ -1,13 +1,15 @@
 """Local web server that serves the dashboard pages and their data as JSON."""
 
 import json
+import sys
 import time
 import traceback
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from functools import partial
 from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from pathlib import PurePosixPath
 from urllib.parse import parse_qs, urlparse
@@ -33,18 +35,19 @@ def dashboard(api: ZeppApi, days: int, now: int) -> dict[str, metrics.Series]:
     first_day = today - timedelta(days=days - 1)
     # Daily series start at local midnight so the oldest day isn't a partial total.
     since = int(datetime.combine(first_day, datetime.min.time()).timestamp())
-    summaries = api.band_data("summary", first_day, today)
+    # Each fetch is a separate round trip to Zepp, so they run in parallel.
+    with ThreadPoolExecutor() as pool:
+        summaries = pool.submit(api.band_data, "summary", first_day, today)
+        spot_checks = pool.submit(api.events, "blood_oxygen", since * 1000, now * 1000, sub_type="click")
+        stress_days = pool.submit(api.events, "all_day_stress", (since - DAY_SECONDS) * 1000, now * 1000)
+        details = pool.submit(api.band_data, "detail", today - timedelta(days=1), today)
     return {
-        "steps": metrics.daily_steps(summaries),
-        "sleepHours": metrics.daily_sleep_hours(summaries),
-        "restingHeartRate": metrics.daily_resting_heart_rate(summaries),
-        "spo2": metrics.daily_spo2(api.events("blood_oxygen", since * 1000, now * 1000, sub_type="click")),
-        "stress": metrics.daily_stress(
-            api.events("all_day_stress", (since - DAY_SECONDS) * 1000, now * 1000), since
-        ),
-        "heartRate24h": metrics.heart_rate(
-            api.band_data("detail", today - timedelta(days=1), today), now - DAY_SECONDS
-        ),
+        "steps": metrics.daily_steps(summaries.result()),
+        "sleepHours": metrics.daily_sleep_hours(summaries.result()),
+        "restingHeartRate": metrics.daily_resting_heart_rate(summaries.result()),
+        "spo2": metrics.daily_spo2(spot_checks.result()),
+        "stress": metrics.daily_stress(stress_days.result(), since),
+        "heartRate24h": metrics.heart_rate(details.result(), now - DAY_SECONDS),
     }
 
 
@@ -107,6 +110,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-def create(api: ZeppApi, port: int) -> HTTPServer:
-    # Single-threaded on purpose: requests share one Zepp session, which may re-login mid-request.
-    return HTTPServer(("127.0.0.1", port), partial(DashboardHandler, api=api))
+class DashboardServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address) -> None:
+        # A browser that reloads or leaves mid-load drops its connection; that isn't a server error.
+        if isinstance(sys.exception(), ConnectionError):
+            return
+        super().handle_error(request, client_address)
+
+
+def create(api: ZeppApi, port: int) -> DashboardServer:
+    return DashboardServer(("127.0.0.1", port), partial(DashboardHandler, api=api))

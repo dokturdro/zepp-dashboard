@@ -4,6 +4,7 @@ Login is delegated to huami-token; the data endpoints are reverse-engineered and
 without notice. This module handles transport and the session; decoding lives in `metrics` and `workouts`.
 """
 
+import threading
 from datetime import date
 from http import HTTPStatus
 from typing import Any
@@ -39,6 +40,7 @@ class ZeppApi:
 
     def __init__(self) -> None:
         self._app_token, self._user_id = credentials.load_session() or log_in(*credentials.load())
+        self._login_lock = threading.Lock()
 
     def band_data(self, query_type: str, start: date, end: date) -> list[JsonObject]:
         """Daily band records; `query_type` is "summary" or "detail" (adds per-minute data)."""
@@ -90,14 +92,20 @@ class ZeppApi:
         return self._get("/v1/sport/run/detail.json", {"trackid": track_id, "source": source})["data"]
 
     def _get(self, path: str, params: dict[str, Any]) -> JsonObject:
-        response = self._request(path, params)
+        app_token = self._app_token
+        response = self._request(app_token, path, params)
         if response.status_code == HTTPStatus.UNAUTHORIZED:
-            # App tokens expire after some weeks; a fresh login gets a new one.
-            self._app_token, self._user_id = log_in(*credentials.load())
-            response = self._request(path, params)
+            self._renew_session(app_token)
+            response = self._request(self._app_token, path, params)
         response.raise_for_status()
         return response.json()
 
-    def _request(self, path: str, params: dict[str, Any]) -> requests.Response:
-        headers = {"apptoken": self._app_token, "appPlatform": "web", "appname": "com.xiaomi.hm.health"}
+    def _renew_session(self, rejected_token: str) -> None:
+        """Log in again, once for all parallel requests that were rejected with the same token."""
+        with self._login_lock:
+            if self._app_token == rejected_token:
+                self._app_token, self._user_id = log_in(*credentials.load())
+
+    def _request(self, app_token: str, path: str, params: dict[str, Any]) -> requests.Response:
+        headers = {"apptoken": app_token, "appPlatform": "web", "appname": "com.xiaomi.hm.health"}
         return requests.get(BASE_URL + path, params=params, headers=headers, timeout=TIMEOUT_SECONDS)
