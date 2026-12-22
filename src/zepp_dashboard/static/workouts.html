@@ -182,9 +182,11 @@ async function showDetail(workout, row) {
   detail.hidden = false;
   detail.scrollIntoView({ behavior: "smooth", block: "start" });
 
+  selectedHeartRate = null;
+  clearChart("workoutHeartRate");
   const params = new URLSearchParams({ trackid: workout.trackId, source: workout.source });
   const data = await fetchJson(`/api/workouts/detail?${params}`);
-  if (!data || selectedRow !== row) return;
+  if (!data) return;
   selectedHeartRate = data.heartRate;
   renderDetailChart();
 }

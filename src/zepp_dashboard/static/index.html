@@ -46,7 +46,9 @@ const DAILY_CHARTS = [
   { key: "stress", type: "line" },
 ];
 
-function renderTiles(data) {
+let data = null;
+
+function renderTiles() {
   document.getElementById("tiles").replaceChildren(...TILES.map(({ key, label, unit }) => {
     const latest = data[key].at(-1);
     const tile = document.createElement("div");
@@ -65,9 +67,15 @@ function formatTime(timestamp) {
 }
 
 async function load() {
-  const data = await fetchJson(`/api/dashboard?days=${document.getElementById("days").value}`);
+  const loaded = await fetchJson(`/api/dashboard?days=${document.getElementById("days").value}`);
+  if (!loaded) return;
+  data = loaded;
+  render();
+}
+
+function render() {
   if (!data) return;
-  renderTiles(data);
+  renderTiles();
   for (const { key, type } of DAILY_CHARTS) {
     renderChart(key, type, data[key].map(point => point.day), data[key].map(point => point.value));
   }
@@ -76,7 +84,7 @@ async function load() {
 }
 
 document.getElementById("days").addEventListener("change", load);
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", load);
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 load();
 </script>
 </body>

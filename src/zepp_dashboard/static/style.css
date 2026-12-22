@@ -44,4 +44,6 @@ select { font: inherit; padding: 4px 8px; }
 .tile-value { font-size: 32px; font-weight: 600; }
 .tile-unit { color: var(--text-secondary); font-size: 14px; font-weight: 400; }
 .chart { position: relative; height: 220px; }
+[aria-busy="true"] .chart canvas { opacity: 0.3; }
+[aria-busy="true"] .chart::after { content: "Loading…"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-secondary); }
 .muted { color: var(--text-secondary); }
