@@ -45,3 +45,11 @@ def test_failures_are_reported_as_json_without_user_ids(error, expected):
     assert caught.value.code == 502
     assert expected in message
     assert "12345" not in message
+
+
+def test_spot_check_windows_cover_the_range_without_gaps_or_overlap():
+    since, now = 1_000, 1_000 + 40 * server.DAY_SECONDS
+    windows = server.spot_check_windows(since, now)
+    assert len(windows) == 3
+    assert (windows[0][0], windows[-1][1]) == (since * 1000, now * 1000)
+    assert all(end + 1 == next_start for (_, end), (next_start, _) in zip(windows, windows[1:]))

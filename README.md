@@ -15,7 +15,7 @@ The dashboard logs in as Zepp's web client, which has its own session next to th
 
 For a desktop shortcut, point it at `uv run --project <path-to-this-repo> zepp-dashboard serve` with a minimized window. Closing that window stops the dashboard.
 
-Data is fetched live on each page load; a 90-day view takes about 20 seconds.
+Data is fetched live on each page load; a 90-day view takes about 5 seconds.
 
 ## Test
 

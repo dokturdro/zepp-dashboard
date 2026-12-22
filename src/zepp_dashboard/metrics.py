@@ -57,7 +57,7 @@ def heart_rate(details: list[JsonObject], since: int) -> Series:
     return series
 
 
-def daily_spo2(spot_checks: list[JsonObject]) -> Series:
+def daily_spo2(spot_checks: Iterable[JsonObject]) -> Series:
     """Daily average of SpO2 spot checks (`blood_oxygen` events of subtype `click`)."""
     readings = ((event["timestamp"], json.loads(event["extra"])["spo2"]) for event in spot_checks)
     return _daily_average(readings, SPO2_RANGE)
