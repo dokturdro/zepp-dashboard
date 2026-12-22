@@ -5,11 +5,13 @@ without notice. This module handles transport and the session; decoding lives in
 """
 
 import threading
+import time
 from datetime import date
 from http import HTTPStatus
 from typing import Any
 
 import requests
+from huami_token.constants import PAYLOADS
 from huami_token.zepp import ZeppSession
 
 from zepp_dashboard import credentials
@@ -17,15 +19,26 @@ from zepp_dashboard import credentials
 BASE_URL = "https://api-mifit.zepp.com"
 TIMEOUT_SECONDS = 30
 EVENTS_PAGE_SIZE = 1000
+# Zepp rate-limits logins, so a rejected session is renewed at most this often.
+LOGIN_COOLDOWN_SECONDS = 60
+
+# Zepp appears to keep one session per account and app name. huami-token logs in under the phone
+# app's name, which signs the phone out; the web client's name gets a session of its own.
+PAYLOADS.ZEPP_LOGIN.value["app_name"] = "com.huami.webapp"
 
 JsonObject = dict[str, Any]
 
 
-def log_in(email: str, password: str) -> tuple[str, str]:
-    """Start a new session, store it and return its app token and user id.
+class LoginCooldownError(Exception):
+    def __init__(self) -> None:
+        super().__init__(
+            f"Zepp rejected the session, and the last login attempt was under {LOGIN_COOLDOWN_SECONDS} s ago. "
+            "Wait a minute and reload; if it keeps failing, run `zepp-dashboard login`."
+        )
 
-    huami-token logs in as the Zepp phone app, and a new login appears to sign the phone app out.
-    """
+
+def log_in(email: str, password: str) -> tuple[str, str]:
+    """Start a new session, store it and return its app token and user id."""
     session = ZeppSession(email, password)
     session.login()
     credentials.save_session(session.app_token, session.user_id)
@@ -33,14 +46,12 @@ def log_in(email: str, password: str) -> tuple[str, str]:
 
 
 class ZeppApi:
-    """Reuses the stored session, logging in only when there is none or Zepp rejects it.
-
-    The session is never logged out, so the phone app stays signed in between dashboard runs.
-    """
+    """Reuses the stored session, logging in only when there is none or Zepp rejects it."""
 
     def __init__(self) -> None:
         self._app_token, self._user_id = credentials.load_session() or log_in(*credentials.load())
         self._login_lock = threading.Lock()
+        self._last_login_attempt = float("-inf")
 
     def band_data(self, query_type: str, start: date, end: date) -> list[JsonObject]:
         """Daily band records; `query_type` is "summary" or "detail" (adds per-minute data)."""
@@ -103,8 +114,12 @@ class ZeppApi:
     def _renew_session(self, rejected_token: str) -> None:
         """Log in again, once for all parallel requests that were rejected with the same token."""
         with self._login_lock:
-            if self._app_token == rejected_token:
-                self._app_token, self._user_id = log_in(*credentials.load())
+            if self._app_token != rejected_token:
+                return
+            if time.monotonic() - self._last_login_attempt < LOGIN_COOLDOWN_SECONDS:
+                raise LoginCooldownError()
+            self._last_login_attempt = time.monotonic()
+            self._app_token, self._user_id = log_in(*credentials.load())
 
     def _request(self, app_token: str, path: str, params: dict[str, Any]) -> requests.Response:
         headers = {"apptoken": app_token, "appPlatform": "web", "appname": "com.xiaomi.hm.health"}
