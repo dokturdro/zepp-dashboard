@@ -4,11 +4,15 @@ Login is delegated to huami-token; the data endpoints are reverse-engineered and
 without notice. This module handles transport and the session; decoding lives in `metrics` and `workouts`.
 """
 
+import threading
+import time
 from datetime import date
 from http import HTTPStatus
 from typing import Any
 
 import requests
+from huami_token.constants import PAYLOADS
+from huami_token.errors import AuthenticationError
 from huami_token.zepp import ZeppSession
 
 from zepp_dashboard import credentials
@@ -16,15 +20,39 @@ from zepp_dashboard import credentials
 BASE_URL = "https://api-mifit.zepp.com"
 TIMEOUT_SECONDS = 30
 EVENTS_PAGE_SIZE = 1000
+# Zepp rate-limits logins, so a rejected session is renewed at most this often.
+LOGIN_COOLDOWN_SECONDS = 60
+
+# Zepp appears to keep one session per account and app name. huami-token logs in under the phone
+# app's name, which signs the phone out; the web client's name gets a session of its own.
+PAYLOADS.ZEPP_LOGIN.value["app_name"] = "com.huami.webapp"
 
 JsonObject = dict[str, Any]
 
 
-def log_in(email: str, password: str) -> tuple[str, str]:
-    """Start a new session, store it and return its app token and user id.
+class LoginCooldownError(Exception):
+    def __init__(self) -> None:
+        super().__init__(
+            f"Zepp rejected the session, and the last login attempt was under {LOGIN_COOLDOWN_SECONDS} s ago. "
+            "Wait a minute and reload; if it keeps failing, run `zepp-dashboard login`."
+        )
 
-    huami-token logs in as the Zepp phone app, and a new login appears to sign the phone app out.
-    """
+
+def describe_error(error: Exception) -> str:
+    """What went wrong, without the URLs and user ids that network error texts contain."""
+    match error:
+        case requests.HTTPError():
+            return f"Zepp answered with HTTP status {error.response.status_code}."
+        case requests.ConnectionError() | requests.Timeout():
+            return "Zepp could not be reached. Check the internet connection."
+        case AuthenticationError() | LoginCooldownError() | credentials.MissingCredentialsError():
+            return str(error)
+        case _:
+            return f"Unexpected problem ({type(error).__name__}); the dashboard's console window has the details."
+
+
+def log_in(email: str, password: str) -> tuple[str, str]:
+    """Start a new session, store it and return its app token and user id."""
     session = ZeppSession(email, password)
     session.login()
     credentials.save_session(session.app_token, session.user_id)
@@ -32,13 +60,12 @@ def log_in(email: str, password: str) -> tuple[str, str]:
 
 
 class ZeppApi:
-    """Reuses the stored session, logging in only when there is none or Zepp rejects it.
-
-    The session is never logged out, so the phone app stays signed in between dashboard runs.
-    """
+    """Reuses the stored session, logging in only when there is none or Zepp rejects it."""
 
     def __init__(self) -> None:
         self._app_token, self._user_id = credentials.load_session() or log_in(*credentials.load())
+        self._login_lock = threading.Lock()
+        self._last_login_attempt = float("-inf")
 
     def band_data(self, query_type: str, start: date, end: date) -> list[JsonObject]:
         """Daily band records; `query_type` is "summary" or "detail" (adds per-minute data)."""
@@ -90,14 +117,24 @@ class ZeppApi:
         return self._get("/v1/sport/run/detail.json", {"trackid": track_id, "source": source})["data"]
 
     def _get(self, path: str, params: dict[str, Any]) -> JsonObject:
-        response = self._request(path, params)
+        app_token = self._app_token
+        response = self._request(app_token, path, params)
         if response.status_code == HTTPStatus.UNAUTHORIZED:
-            # App tokens expire after some weeks; a fresh login gets a new one.
-            self._app_token, self._user_id = log_in(*credentials.load())
-            response = self._request(path, params)
+            self._renew_session(app_token)
+            response = self._request(self._app_token, path, params)
         response.raise_for_status()
         return response.json()
 
-    def _request(self, path: str, params: dict[str, Any]) -> requests.Response:
-        headers = {"apptoken": self._app_token, "appPlatform": "web", "appname": "com.xiaomi.hm.health"}
+    def _renew_session(self, rejected_token: str) -> None:
+        """Log in again, once for all parallel requests that were rejected with the same token."""
+        with self._login_lock:
+            if self._app_token != rejected_token:
+                return
+            if time.monotonic() - self._last_login_attempt < LOGIN_COOLDOWN_SECONDS:
+                raise LoginCooldownError()
+            self._last_login_attempt = time.monotonic()
+            self._app_token, self._user_id = log_in(*credentials.load())
+
+    def _request(self, app_token: str, path: str, params: dict[str, Any]) -> requests.Response:
+        headers = {"apptoken": app_token, "appPlatform": "web", "appname": "com.xiaomi.hm.health"}
         return requests.get(BASE_URL + path, params=params, headers=headers, timeout=TIMEOUT_SECONDS)

@@ -497,6 +497,7 @@ dependencies = [
     { name = "huami-token" },
     { name = "keyring" },
     { name = "loguru" },
+    { name = "requests" },
 ]
 
 [package.dev-dependencies]
@@ -509,6 +510,7 @@ requires-dist = [
     { name = "huami-token", specifier = ">=0.8.0" },
     { name = "keyring", specifier = ">=25.7.0" },
     { name = "loguru", specifier = ">=0.7.3" },
+    { name = "requests", specifier = ">=2.34.2" },
 ]
 
 [package.metadata.requires-dev]
