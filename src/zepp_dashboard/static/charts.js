@@ -42,12 +42,17 @@ function renderChart(id, type, labels, values) {
 // Returns the parsed JSON, or null after showing the error on the page.
 async function fetchJson(url) {
   const error = document.getElementById("error");
-  const response = await fetch(url);
-  if (!response.ok) {
-    error.textContent = `Could not load data: ${response.status} ${response.statusText}`;
+  try {
+    const response = await fetch(url);
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error);
+    error.hidden = true;
+    return body;
+  } catch (failure) {
+    // fetch() itself only fails with a TypeError, when there is no server to answer.
+    const reason = failure instanceof TypeError ? "The dashboard isn't running." : failure.message;
+    error.textContent = `Could not load data: ${reason}`;
     error.hidden = false;
     return null;
   }
-  error.hidden = true;
-  return response.json();
 }

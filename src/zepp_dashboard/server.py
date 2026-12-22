@@ -15,7 +15,7 @@ from pathlib import PurePosixPath
 from urllib.parse import parse_qs, urlparse
 
 from zepp_dashboard import metrics, workouts
-from zepp_dashboard.zepp_api import ZeppApi
+from zepp_dashboard.zepp_api import ZeppApi, describe_error
 
 STATIC = files("zepp_dashboard").joinpath("static")
 PAGES = {"/": "index.html", "/workouts": "workouts.html"}
@@ -82,13 +82,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     def _send_dashboard(self, days_param: str) -> None:
         if not days_param.isdigit() or not 1 <= int(days_param) <= MAX_DAYS:
-            self.send_error(HTTPStatus.BAD_REQUEST, f"days must be an integer from 1 to {MAX_DAYS}")
+            self._send_error(HTTPStatus.BAD_REQUEST, f"days must be an integer from 1 to {MAX_DAYS}")
             return
         self._send_json(lambda: dashboard(self.api, int(days_param), int(time.time())))
 
     def _send_workout_detail(self, track_id: str, source: str) -> None:
         if not track_id.isdigit() or not source:
-            self.send_error(HTTPStatus.BAD_REQUEST, "trackid (digits) and source are required")
+            self._send_error(HTTPStatus.BAD_REQUEST, "trackid (digits) and source are required")
             return
         self._send_json(lambda: {"heartRate": workouts.heart_rate(self.api.workout_detail(track_id, source))})
 
@@ -98,9 +98,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
         except Exception as error:
             # Zepp's API is unofficial and may change; surface the failure on the page and console.
             traceback.print_exc()
-            self.send_error(HTTPStatus.BAD_GATEWAY, f"Fetching Zepp data failed: {error!r}")
+            self._send_error(HTTPStatus.BAD_GATEWAY, describe_error(error))
             return
         self._send(HTTPStatus.OK, "application/json", json.dumps(data).encode())
+
+    def _send_error(self, status: HTTPStatus, message: str) -> None:
+        self._send(status, "application/json", json.dumps({"error": message}).encode())
 
     def _send(self, status: HTTPStatus, content_type: str, body: bytes) -> None:
         self.send_response(status)

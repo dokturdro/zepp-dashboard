@@ -190,7 +190,12 @@ async function showDetail(workout, row) {
 }
 
 async function load() {
-  allWorkouts = await fetchJson("/api/workouts") ?? [];
+  const loaded = await fetchJson("/api/workouts");
+  if (!loaded) {
+    document.getElementById("status").textContent = "Workouts could not be loaded.";
+    return;
+  }
+  allWorkouts = loaded;
   const types = [...new Set(allWorkouts.map(workout => workout.type))].sort();
   document.getElementById("type").append(...types.map(type => new Option(type, type)));
   renderRows();

@@ -12,6 +12,7 @@ from typing import Any
 
 import requests
 from huami_token.constants import PAYLOADS
+from huami_token.errors import AuthenticationError
 from huami_token.zepp import ZeppSession
 
 from zepp_dashboard import credentials
@@ -35,6 +36,19 @@ class LoginCooldownError(Exception):
             f"Zepp rejected the session, and the last login attempt was under {LOGIN_COOLDOWN_SECONDS} s ago. "
             "Wait a minute and reload; if it keeps failing, run `zepp-dashboard login`."
         )
+
+
+def describe_error(error: Exception) -> str:
+    """What went wrong, without the URLs and user ids that network error texts contain."""
+    match error:
+        case requests.HTTPError():
+            return f"Zepp answered with HTTP status {error.response.status_code}."
+        case requests.ConnectionError() | requests.Timeout():
+            return "Zepp could not be reached. Check the internet connection."
+        case AuthenticationError() | LoginCooldownError() | credentials.MissingCredentialsError():
+            return str(error)
+        case _:
+            return f"Unexpected problem ({type(error).__name__}); the dashboard's console window has the details."
 
 
 def log_in(email: str, password: str) -> tuple[str, str]:
