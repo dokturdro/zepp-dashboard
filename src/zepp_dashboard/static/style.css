@@ -7,6 +7,8 @@
   --text-secondary: #666666;
   --grid: #e6e6e6;
   --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -18,6 +20,8 @@
     --text-secondary: #9c9c9c;
     --grid: #2c2c2c;
     --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
   }
 }
 * { box-sizing: border-box; }

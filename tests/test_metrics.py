@@ -33,7 +33,9 @@ def test_daily_steps_reads_summary_totals():
 def test_sleep_counts_deep_light_and_rem_but_not_awake_and_skips_nights_without_sleep():
     night = {"dp": 98, "lt": 226, "dt": 88, "wk": 2, "rhr": 77}
     records = [band_record("2026-12-04", 0, night), band_record("2026-12-05", 0, NO_SLEEP)]
-    assert metrics.daily_sleep_hours(records) == [{"day": "2026-12-04", "value": 6.9}]
+    assert metrics.daily_sleep_hours(records) == [
+        {"day": "2026-12-04", "value": 6.9, "deep": 1.63, "light": 3.77, "rem": 1.47}
+    ]
 
 
 def test_resting_heart_rate_skips_days_without_value():
@@ -50,6 +52,18 @@ def test_heart_rate_maps_minute_bytes_to_timestamps_from_local_midnight():
         {"timestamp": midnight + 180, "value": 72},
     ]
     assert metrics.heart_rate([record], since=midnight + 60) == [{"timestamp": midnight + 180, "value": 72}]
+
+
+def test_daily_hrv_keeps_the_last_record_of_a_day_and_skips_missing_readings():
+    def score(timestamp_ms: int, hrv: str) -> dict:
+        return {"timestamp": str(timestamp_ms), "sleepHRV": hrv}
+
+    readiness = [
+        score(local_ms("2026-12-04 00:00"), "40"),
+        score(local_ms("2026-12-04 00:00"), "45"),
+        score(local_ms("2026-12-05 00:00"), "255"),
+    ]
+    assert metrics.daily_hrv(readiness) == [{"day": "2026-12-04", "value": 45}]
 
 
 def test_daily_spo2_averages_valid_spot_checks_per_local_day():

@@ -155,7 +155,7 @@ function renderDetailChart() {
   renderChart(
     "workoutHeartRate", "line",
     selectedHeartRate.map(point => formatDuration(point.elapsed)),
-    selectedHeartRate.map(point => point.value),
+    [{ values: selectedHeartRate.map(point => point.value) }],
   );
 }
 

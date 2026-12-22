@@ -11,35 +11,38 @@ function clearChart(id) {
   delete charts[id];
 }
 
-function renderChart(id, type, labels, values) {
+// Each series is { values, label, color }; several series are stacked and get a legend.
+function renderChart(id, type, labels, series) {
   clearChart(id);
-  const color = cssVar("--series-1");
+  const stacked = series.length > 1;
   const grid = cssVar("--grid");
   const text = cssVar("--text-secondary");
   charts[id] = new Chart(document.getElementById(id), {
     type,
     data: {
       labels,
-      datasets: [{
+      datasets: series.map(({ values, label, color = "--series-1" }) => ({
+        label,
         data: values,
-        backgroundColor: color,
-        borderColor: color,
-        borderWidth: 2,
+        backgroundColor: cssVar(color),
+        // Stacked segments are separated by a gap in the card's color.
+        borderColor: cssVar(stacked ? "--surface-1" : color),
+        borderWidth: stacked ? { top: 2 } : 2,
         borderRadius: 4,
         maxBarThickness: 24,
         pointRadius: type === "line" && values.length <= 31 ? 3 : 0,
         pointHoverRadius: 5,
         tension: 0.2,
-      }],
+      })),
     },
     options: {
       maintainAspectRatio: false,
       animation: false,
       interaction: { mode: "index", intersect: false },
-      plugins: { legend: { display: false } },
+      plugins: { legend: { display: stacked, labels: { color: text, boxWidth: 12, boxHeight: 12 } } },
       scales: {
-        x: { grid: { display: false }, ticks: { color: text, maxTicksLimit: 8, maxRotation: 0 } },
-        y: { grid: { color: grid }, border: { display: false }, ticks: { color: text } },
+        x: { stacked, grid: { display: false }, ticks: { color: text, maxTicksLimit: 8, maxRotation: 0 } },
+        y: { stacked, grid: { color: grid }, border: { display: false }, ticks: { color: text } },
       },
     },
   });

@@ -51,11 +51,13 @@ def dashboard(api: ZeppApi, days: int, now: int) -> dict[str, metrics.Series]:
             lambda window: api.events("blood_oxygen", *window, sub_type="click"), spot_check_windows(since, now)
         )
         stress_days = pool.submit(api.events, "all_day_stress", (since - DAY_SECONDS) * 1000, now * 1000)
+        readiness = pool.submit(api.events, "readiness", since * 1000, now * 1000, sub_type="watch_score")
         details = pool.submit(api.band_data, "detail", today - timedelta(days=1), today)
     return {
         "steps": metrics.daily_steps(summaries.result()),
         "sleepHours": metrics.daily_sleep_hours(summaries.result()),
         "restingHeartRate": metrics.daily_resting_heart_rate(summaries.result()),
+        "hrv": metrics.daily_hrv(readiness.result()),
         "spo2": metrics.daily_spo2(chain.from_iterable(spot_checks)),
         "stress": metrics.daily_stress(stress_days.result(), since),
         "heartRate24h": metrics.heart_rate(details.result(), now - DAY_SECONDS),
