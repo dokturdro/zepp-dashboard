@@ -1,6 +1,12 @@
 # zepp-dashboard
 
-Local web dashboard for Amazfit health data, read from the Zepp cloud through its unofficial API. Shows steps, sleep, heart rate, resting heart rate, heart rate variability, SpO2 and stress, plus a workouts page with per-workout heart rate. Keep using the Zepp app as usual; the dashboard reads what it syncs.
+Local web dashboard for Amazfit health data, read from the Zepp cloud through its unofficial API. It has three pages:
+
+- **Daily health:** 7, 30 or 90 days of heart, stress, recovery, sleep, activity, training load and weight. Click a day to open it.
+- **Day view:** one day on a shared time axis, from falling asleep to midnight: sleep stages and naps, heart rate, stress, BioCharge, heart rate variability, respiratory rate, SpO2 and steps, with workouts shaded.
+- **Workouts:** heart rate, speed, altitude and power over time, heart rate zones, training load and training effect.
+
+Charts without data for your watch are hidden. Keep using the Zepp app as usual; the dashboard reads what it syncs.
 
 The API is reverse-engineered and can break when Zepp changes it. Decoding lives in [`metrics.py`](src/zepp_dashboard/metrics.py) and [`workouts.py`](src/zepp_dashboard/workouts.py) (including the workout type names), transport in [`zepp_api.py`](src/zepp_dashboard/zepp_api.py).
 
@@ -15,7 +21,7 @@ The dashboard logs in as Zepp's web client, which has its own session next to th
 
 For a desktop shortcut, point it at `uv run --project <path-to-this-repo> zepp-dashboard serve` with a minimized window. Closing that window stops the dashboard.
 
-Data is fetched live on each page load; a 90-day view takes about 5 seconds.
+Data is fetched live on each page load; a 90-day view takes about 5 seconds, a single day about 1.
 
 ## Test
 

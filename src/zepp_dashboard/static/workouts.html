@@ -16,6 +16,7 @@
   #detail { margin-bottom: 16px; }
   #detail .tiles { margin: 12px 0 16px; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
   #detail .tile-value { font-size: 24px; }
+  #detail .tiles .card, #detail .timeline .card { padding: 0; }
   /* Below 50% is outside Zepp's zones, so it is neutral; the zones form one ordinal blue ramp. */
   :root { --zone-0: #d6d6d6; --zone-1: #84b9f3; --zone-2: #519ced; --zone-3: #257de0; --zone-4: #1b64be; --zone-5: #0f4a96; }
   @media (prefers-color-scheme: dark) {
@@ -35,7 +36,7 @@
 <body>
 <main>
   <header>
-    <nav><a href="/">Daily health</a><a href="/workouts" aria-current="page">Workouts</a></nav>
+    <nav><a href="/">Daily health</a><a href="/day">Day view</a><a href="/workouts" aria-current="page">Workouts</a></nav>
     <label>Type <select id="type"><option value="">All</option></select></label>
   </header>
   <p id="error" hidden></p>
@@ -47,15 +48,14 @@
       <div class="zone-bar" id="zone-bar"></div>
       <ul class="zone-legend" id="zone-legend"></ul>
     </div>
-    <h2>Heart rate (bpm)</h2>
-    <div class="chart"><canvas id="workoutHeartRate"></canvas></div>
+    <div class="timeline" id="detail-charts"></div>
   </section>
   <section class="card table-wrap">
     <table>
       <thead>
         <tr>
           <th>Date</th><th>Type</th><th class="num">Duration</th><th class="num">Distance</th>
-          <th class="num">Avg speed</th><th class="num">Avg HR</th><th class="num">Max HR</th><th class="num">Calories</th>
+          <th class="num">Avg speed</th><th class="num">Avg HR</th><th class="num">Max HR</th><th class="num">Calories</th><th class="num">Load</th>
         </tr>
       </thead>
       <tbody id="rows"></tbody>
@@ -67,16 +67,16 @@
 // Zepp's names for its zones, which start at 50/60/70/80/90% of max heart rate.
 const ZONE_NAMES = ["Below 50%", "Warm-up", "Fat burning", "Aerobic", "Anaerobic", "VO2 max"];
 
+const DETAIL_CHARTS = [
+  { key: "heartRate", title: "Heart rate (bpm)" },
+  { key: "speed", title: "Speed (km/h)" },
+  { key: "altitude", title: "Altitude (m)" },
+  { key: "power", title: "Power (W)" },
+];
+
 let allWorkouts = [];
 let selectedRow = null;
-let selectedHeartRate = null;
-
-function formatDuration(seconds) {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = String(Math.floor(seconds % 3600 / 60)).padStart(hours ? 2 : 1, "0");
-  const rest = String(seconds % 60).padStart(2, "0");
-  return hours ? `${hours}:${minutes}:${rest}` : `${minutes}:${rest}`;
-}
+let selectedDetail = null;
 
 function formatStart(timestamp) {
   return new Date(timestamp * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
@@ -94,6 +94,7 @@ function columns(workout) {
     { text: workout.avgHeartRate || "–", num: true },
     { text: workout.maxHeartRate || "–", num: true },
     { text: workout.calories, num: true },
+    { text: workout.load ?? "–", num: true },
   ];
 }
 
@@ -150,13 +151,40 @@ function renderZones(zones) {
   }));
 }
 
-function renderDetailChart() {
-  if (!selectedHeartRate) return;
-  renderChart(
-    "workoutHeartRate", "line",
-    selectedHeartRate.map(point => formatDuration(point.elapsed)),
-    [{ values: selectedHeartRate.map(point => point.value) }],
-  );
+function renderDetailCharts() {
+  if (!selectedDetail) return;
+  const end = Math.max(...DETAIL_CHARTS.map(({ key }) => selectedDetail[key].at(-1)?.elapsed ?? 0));
+  const tickSeconds = [60, 300, 600, 1800, 3600, 7200].find(seconds => end / seconds <= 10) ?? 14400;
+  const ticks = Array.from({ length: Math.floor(end / tickSeconds) + 1 }, (_, index) => index * tickSeconds);
+  const axis = { start: 0, end, ticks, format: formatDuration };
+  for (const { key } of DETAIL_CHARTS) {
+    const points = selectedDetail[key].map(({ elapsed, value }) => ({ x: elapsed, y: value }));
+    document.getElementById(key).closest(".card").hidden = points.length === 0;
+    if (points.length) renderTimeChart(key, "line", [{ points }], axis, { gap: 60 });
+  }
+}
+
+// Tiles for what this workout has; Zepp leaves out what doesn't apply to its type.
+function detailTiles(workout) {
+  const [, , duration, distance, speed] = columns(workout);
+  return [
+    { label: "Duration", value: duration.text },
+    { label: "Paused", value: workout.pauseSeconds ? formatDuration(workout.pauseSeconds) : null },
+    { label: "Distance", value: workout.distanceMeters ? distance.text : null },
+    { label: "Avg speed", value: workout.distanceMeters ? speed.text : null },
+    { label: "Ascent", value: workout.ascentMeters, unit: "m" },
+    { label: "Descent", value: workout.descentMeters, unit: "m" },
+    { label: "Avg HR", value: workout.avgHeartRate || null, unit: "bpm" },
+    { label: "Min HR", value: workout.minHeartRate, unit: "bpm" },
+    { label: "Max HR", value: workout.maxHeartRate || null, unit: "bpm" },
+    { label: "Avg power", value: workout.avgPower, unit: "W" },
+    { label: "Max power", value: workout.maxPower, unit: "W" },
+    { label: "Reps counted", value: workout.reps },
+    { label: "Calories", value: workout.calories },
+    { label: "Training load", value: workout.load },
+    { label: "Aerobic effect", value: workout.aerobicEffect, unit: "/ 5" },
+    { label: "Anaerobic effect", value: workout.anaerobicEffect, unit: "/ 5" },
+  ].filter(tile => tile.value !== null);
 }
 
 async function showDetail(workout, row) {
@@ -166,29 +194,18 @@ async function showDetail(workout, row) {
 
   const detail = document.getElementById("detail");
   document.getElementById("detail-title").textContent = `${workout.type} · ${formatStart(workout.start)}`;
-  const [, , duration, distance, speed, avgHr, maxHr, calories] = columns(workout);
-  const tiles = [
-    ["Duration", duration.text], ["Distance", distance.text], ["Avg speed", speed.text],
-    ["Avg HR", avgHr.text], ["Max HR", maxHr.text], ["Calories", calories.text],
-  ];
-  document.getElementById("detail-tiles").replaceChildren(...tiles.map(([label, value]) => {
-    const tile = document.createElement("div");
-    tile.innerHTML = `<div class="tile-label"></div><div class="tile-value"></div>`;
-    tile.querySelector(".tile-label").textContent = label;
-    tile.querySelector(".tile-value").textContent = value;
-    return tile;
-  }));
+  renderTiles("detail-tiles", detailTiles(workout));
   renderZones(workout.heartRateZones);
   detail.hidden = false;
   detail.scrollIntoView({ behavior: "smooth", block: "start" });
 
-  selectedHeartRate = null;
-  clearChart("workoutHeartRate");
+  selectedDetail = null;
+  for (const { key } of DETAIL_CHARTS) clearChart(key);
   const params = new URLSearchParams({ trackid: workout.trackId, source: workout.source });
   const data = await fetchJson(`/api/workouts/detail?${params}`);
   if (!data) return;
-  selectedHeartRate = data.heartRate;
-  renderDetailChart();
+  selectedDetail = data;
+  renderDetailCharts();
 }
 
 async function load() {
@@ -203,8 +220,9 @@ async function load() {
   renderRows();
 }
 
+addChartCards(document.getElementById("detail-charts"), DETAIL_CHARTS);
 document.getElementById("type").addEventListener("change", renderRows);
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", renderDetailChart);
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", renderDetailCharts);
 load();
 </script>
 </body>

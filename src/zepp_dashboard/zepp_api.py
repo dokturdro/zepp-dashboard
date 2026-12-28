@@ -82,9 +82,17 @@ class ZeppApi:
         return body["data"]
 
     def events(self, event_type: str, start_ms: int, end_ms: int, sub_type: str | None = None) -> list[JsonObject]:
-        """All events of a type in [start_ms, end_ms], oldest first.
+        """All events of a type in [start_ms, end_ms], oldest first."""
+        return self._events(f"/users/{self._user_id}/events", event_type, start_ms, end_ms, sub_type)
 
-        The API's `next` cursor is missing on some full pages, so paging continues from the
+    def device_events(self, event_type: str, start_ms: int, end_ms: int, sub_type: str) -> list[JsonObject]:
+        """Like `events`, for the types that only the newer endpoint serves; it nests their data in `value`."""
+        return self._events("/v2/users/me/events", event_type, start_ms, end_ms, sub_type)
+
+    def _events(
+        self, path: str, event_type: str, start_ms: int, end_ms: int, sub_type: str | None
+    ) -> list[JsonObject]:
+        """The API's `next` cursor is missing on some full pages, so paging continues from the
         last timestamp for as long as pages come back full.
         """
         items: list[JsonObject] = []
@@ -92,11 +100,25 @@ class ZeppApi:
         if sub_type:
             params["subType"] = sub_type
         while True:
-            page = self._get(f"/users/{self._user_id}/events", params)["items"]
+            page = self._get(path, params)["items"]
             items.extend(page)
             if len(page) < EVENTS_PAGE_SIZE:
                 return items
             params["from"] = int(page[-1]["timestamp"]) + 1
+
+    def training_load(self, start: date, end: date) -> list[JsonObject]:
+        """Daily training load with its 7-day sum and Zepp's target range, oldest first."""
+        params = {"startDay": start.isoformat(), "endDay": end.isoformat(), "limit": 900, "isReverse": "false"}
+        return self._get(f"/v2/watch/users/{self._user_id}/WatchSportStatistics/SPORT_LOAD", params)["items"]
+
+    def weights(self, start: int, end: int) -> list[JsonObject]:
+        """Weight records in [start, end], in epoch seconds."""
+        return self._get(f"/users/{self._user_id}/members/-1/weightRecords", {"fromTime": start, "toTime": end})["items"]
+
+    def workouts_before(self, end: int) -> list[JsonObject]:
+        """The latest page of workout summaries that started before `end`, newest first."""
+        params = {"userid": self._user_id, "trackid": end}
+        return self._get("/v1/sport/run/history.json", params)["data"]["summary"]
 
     def workouts(self) -> list[JsonObject]:
         """Workout summaries of all sport types, newest first.
@@ -121,6 +143,9 @@ class ZeppApi:
         response = self._request(app_token, path, params)
         if response.status_code == HTTPStatus.UNAUTHORIZED:
             self._renew_session(app_token)
+            response = self._request(self._app_token, path, params)
+        if response.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR:
+            # A page load makes over a dozen requests, so one passing server error shouldn't fail it.
             response = self._request(self._app_token, path, params)
         response.raise_for_status()
         return response.json()

@@ -11,6 +11,14 @@ def history_item(**overrides) -> dict:
         "avg_heart_rate": "130.0",
         "max_heart_rate": 153,
         "calorie": "134.0",
+        "min_heart_rate": 88,
+        "pause_time": "-1",
+        "exercise_load": 41,
+        "te": 24,
+        "anaerobic_te": 0,
+        "altitude_ascend": 49,
+        "altitude_descend": 60,
+        "average_power": -1.0,
         "heart_range": "0,87;0,104;0,121;29,139;529,156;26,174",
     }
     return {**item, **overrides}
@@ -26,7 +34,17 @@ def test_summary_converts_zepp_strings_and_names_the_type():
         "distanceMeters": 2773,
         "avgHeartRate": 130,
         "maxHeartRate": 153,
+        "minHeartRate": 88,
         "calories": 134,
+        "pauseSeconds": None,
+        "load": 41,
+        "aerobicEffect": 2.4,
+        "anaerobicEffect": 0,
+        "ascentMeters": 49,
+        "descentMeters": 60,
+        "avgPower": None,
+        "maxPower": None,
+        "reps": None,
         "heartRateZones": [
             {"minBpm": 0, "seconds": 0},
             {"minBpm": 87, "seconds": 0},
@@ -40,6 +58,18 @@ def test_summary_converts_zepp_strings_and_names_the_type():
 
 def test_unknown_types_are_labelled_with_their_code():
     assert workouts.summary(history_item(type=85))["type"] == "Other (85)"
+
+
+def test_repetitions_add_up_all_groups():
+    groups = '[{"actionType":0,"count":12},{"actionType":0,"count":10}]'
+    assert workouts.summary(history_item(strength_training_group=groups))["reps"] == 22
+
+
+def test_speed_and_altitude_convert_units_and_skip_missing_altitude():
+    detail = {"speed": "1,1.5;2,10", "time_delta_altitude": "3,-2000000;1,4679;"}
+    assert workouts.speed(detail) == [{"elapsed": 1, "value": 5.4}, {"elapsed": 3, "value": 36.0}]
+    assert workouts.altitude(detail) == [{"elapsed": 4, "value": 46.8}]
+    assert workouts.power(detail) == []
 
 
 def test_heart_rate_accumulates_deltas_and_treats_empty_time_delta_as_one_second():

@@ -47,6 +47,19 @@ def test_failures_are_reported_as_json_without_user_ids(error, expected):
     assert "12345" not in message
 
 
+@pytest.mark.parametrize("day", ["", "today", "2999-01-01"])
+def test_day_view_rejects_invalid_and_future_dates(day):
+    http_server = server.create(FailingApi(AssertionError("no request expected")), 0)
+    threading.Thread(target=http_server.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(HTTPError) as caught:
+            urlopen(f"http://127.0.0.1:{http_server.server_port}/api/day?date={day}", timeout=5)
+    finally:
+        http_server.shutdown()
+        http_server.server_close()
+    assert caught.value.code == 400
+
+
 def test_spot_check_windows_cover_the_range_without_gaps_or_overlap():
     since, now = 1_000, 1_000 + 40 * server.DAY_SECONDS
     windows = server.spot_check_windows(since, now)

@@ -54,6 +54,19 @@ def test_parallel_rejections_share_one_login(api, monkeypatch):
     assert len(logins) == 1
 
 
+def test_a_passing_server_error_is_retried_once(monkeypatch):
+    statuses = iter([503, 200])
+    monkeypatch.setattr(zepp_api.credentials, "load_session", lambda: ("app", "1"))
+    monkeypatch.setattr(
+        zepp_api.requests,
+        "get",
+        lambda *args, **kwargs: SimpleNamespace(
+            status_code=next(statuses), raise_for_status=lambda: None, json=lambda: {"data": []}
+        ),
+    )
+    assert zepp_api.ZeppApi().workout_detail("1", "source") == []
+
+
 def test_a_failed_login_is_not_repeated_by_waiting_requests(api, monkeypatch):
     logins = []
 

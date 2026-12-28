@@ -34,7 +34,7 @@ def test_sleep_counts_deep_light_and_rem_but_not_awake_and_skips_nights_without_
     night = {"dp": 98, "lt": 226, "dt": 88, "wk": 2, "rhr": 77}
     records = [band_record("2026-12-04", 0, night), band_record("2026-12-05", 0, NO_SLEEP)]
     assert metrics.daily_sleep_hours(records) == [
-        {"day": "2026-12-04", "value": 6.9, "deep": 1.63, "light": 3.77, "rem": 1.47}
+        {"day": "2026-12-04", "value": 6.9, "deep": 1.63, "light": 3.77, "rem": 1.47, "awakeMinutes": 2}
     ]
 
 
@@ -66,6 +66,58 @@ def test_daily_hrv_keeps_the_last_record_of_a_day_and_skips_missing_readings():
     assert metrics.daily_hrv(readiness) == [{"day": "2026-12-04", "value": 45}]
 
 
+def test_stages_count_from_the_previous_midnight_and_include_their_last_minute():
+    midnight = int(datetime.fromisoformat("2026-12-04T23:00:00+00:00").timestamp())
+    sleep = {
+        **NO_SLEEP,
+        "stage": [{"start": 1430, "stop": 1449, "mode": 4}, {"start": 1450, "stop": 1450, "mode": 7}],
+        "odd_stage": [{"start": 2280, "stop": 2299, "mode": 5}, {"start": 2300, "stop": 2304, "mode": 7}],
+    }
+    record = band_record("2026-12-05", 0, sleep)
+    assert metrics.sleep_stages(record) == [
+        {"start": midnight - 600, "end": midnight + 600, "stage": "light"},
+        {"start": midnight + 600, "end": midnight + 660, "stage": "awake"},
+        {"start": midnight + 14 * 3600, "end": midnight + 14 * 3600 + 1200, "stage": "deep"},
+        {"start": midnight + 14 * 3600 + 1200, "end": midnight + 14 * 3600 + 1500, "stage": "awake"},
+    ]
+    assert metrics.daily_nap_minutes([record]) == [{"day": "2026-12-05", "value": 20}]
+
+
+def test_steps_sum_the_third_byte_of_each_minute_per_quarter_hour():
+    midnight = int(datetime.fromisoformat("2026-12-04T23:00:00+00:00").timestamp())
+    record = {**band_record("2026-12-05", 0, NO_SLEEP), "data": encode(bytes([120, 9, 10]) * 15 + bytes([80, 9, 1]) * 15)}
+    assert metrics.steps([record]) == [
+        {"timestamp": midnight, "value": 150},
+        {"timestamp": midnight + 900, "value": 15},
+    ]
+
+
+def test_respiratory_rate_counts_minutes_from_the_record_and_skips_unmeasured_ones():
+    event = {"timestamp": 1_800_000_000_000, "value": {"measurements": encode(bytes([0, 14, 0, 15]))}}
+    assert metrics.respiratory_rate([event]) == [
+        {"timestamp": 1_800_000_060, "value": 14},
+        {"timestamp": 1_800_000_180, "value": 15},
+    ]
+
+
+def test_bio_charge_keeps_the_parts_where_the_total_is_missing():
+    sample = {"s": 60_000, "total": 255, "mental": 41.6, "physical": 70.2}
+    event = {"value": {"startTime": 1_800_000_000_000, "samples": [sample]}}
+    assert metrics.bio_charge([event]) == [{"timestamp": 1_800_000_060, "total": None, "mental": 42, "physical": 70}]
+
+
+def test_training_load_skips_days_without_data():
+    load = {"wtlSumOptimalMin": 500, "wtlSumOptimalMax": 1000}
+    loads = [
+        {**load, "dayId": "2026-12-04", "currnetDayTrainLoad": 0, "wtlSum": 700},
+        {**load, "dayId": "2026-12-05", "currnetDayTrainLoad": -1, "wtlSum": -1},
+    ]
+    assert metrics.daily_training_load(loads) == [{"day": "2026-12-04", "value": 0}]
+    assert metrics.weekly_training_load(loads) == [
+        {"day": "2026-12-04", "value": 700, "optimalMin": 500, "optimalMax": 1000}
+    ]
+
+
 def test_daily_spo2_averages_valid_spot_checks_per_local_day():
     def spot_check(timestamp_ms: int, spo2: int) -> dict:
         return {"timestamp": timestamp_ms, "extra": json.dumps({"spo2": spo2})}
@@ -76,7 +128,7 @@ def test_daily_spo2_averages_valid_spot_checks_per_local_day():
         spot_check(local_ms("2026-12-04 10:00"), 0),
         spot_check(local_ms("2026-12-05 08:00"), 98),
     ]
-    assert metrics.daily_spo2(checks) == [
+    assert metrics.daily_average(metrics.spo2(checks)) == [
         {"day": "2026-12-04", "value": 96.5},
         {"day": "2026-12-05", "value": 98},
     ]
@@ -91,7 +143,7 @@ def test_daily_stress_regroups_points_by_local_day_and_drops_points_before_since
     ]
     record = {"data": json.dumps(points)}
     since = local_ms("2026-12-04 00:00") // 1000
-    assert metrics.daily_stress([record], since) == [
+    assert metrics.daily_average(metrics.stress([record]), since) == [
         {"day": "2026-12-04", "value": 25},
         {"day": "2026-12-05", "value": 40},
     ]

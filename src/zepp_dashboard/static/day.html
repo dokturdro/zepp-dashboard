@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day view</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="/static/charts.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <nav><a href="/">Daily health</a><a href="/day" aria-current="page">Day view</a><a href="/workouts">Workouts</a></nav>
+    <div class="day-picker">
+      <button id="previous" aria-label="Previous day">‹</button>
+      <input type="date" id="date" aria-label="Day">
+      <button id="next" aria-label="Next day">›</button>
+    </div>
+  </header>
+  <p id="error" hidden></p>
+  <section class="tiles" id="tiles"></section>
+  <p class="muted" id="note"></p>
+  <section class="timeline" id="timeline"></section>
+</main>
+<script>
+const STAGES = {
+  awake: { label: "Awake", color: "--text-secondary" },
+  rem: { label: "REM", color: "--series-3" },
+  light: { label: "Light", color: "--series-2" },
+  deep: { label: "Deep", color: "--series-1" },
+};
+const STEP_BIN_SECONDS = 15 * 60;
+// `gap` is in seconds; feeds measured less often than every few minutes are dots or allow longer gaps.
+const CHARTS = [
+  { key: "sleep", title: "Sleep stages, with naps" },
+  { key: "heartRate", title: "Heart rate (bpm)", type: "line" },
+  { key: "stress", title: "Stress (0–100)", type: "line", gap: 900 },
+  {
+    key: "bioCharge",
+    title: "BioCharge",
+    type: "line",
+    series: [
+      { field: "total", label: "Total", color: "--series-1" },
+      { field: "mental", label: "Mental", color: "--series-2" },
+      { field: "physical", label: "Physical", color: "--series-3" },
+    ],
+  },
+  { key: "hrv", title: "Heart rate variability (ms)", type: "scatter" },
+  { key: "respiratoryRate", title: "Respiratory rate (breaths/min)", type: "line" },
+  { key: "spo2", title: "Blood oxygen (%)", type: "scatter" },
+  { key: "steps", title: "Steps per 15 minutes", type: "bar" },
+];
+
+const dateInput = document.getElementById("date");
+let data = null;
+
+addChartCards(document.getElementById("timeline"), CHARTS);
+
+function isoDay(date) {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, "0")).join("-");
+}
+
+// Every third full hour in local time.
+function hourTicks(start, end) {
+  const ticks = [];
+  const time = new Date(start * 1000);
+  time.setMinutes(0, 0, 0);
+  for (; time.getTime() / 1000 <= end; time.setHours(time.getHours() + 1)) {
+    if (time.getTime() / 1000 >= start && time.getHours() % 3 === 0) ticks.push(time.getTime() / 1000);
+  }
+  return ticks;
+}
+
+function render() {
+  if (!data) return;
+  const { totals, start, end } = data;
+  const heartRates = data.heartRate.map(point => point.value);
+  renderTiles("tiles", [
+    { label: "Sleep", value: totals.sleepHours, unit: "h" },
+    { label: "Sleep score", value: totals.sleepScore },
+    { label: "Naps", value: totals.napMinutes, unit: "min" },
+    { label: "Resting heart rate", value: totals.restingHeartRate, unit: "bpm" },
+    { label: "Heart rate range", value: heartRates.length ? `${Math.min(...heartRates)}–${Math.max(...heartRates)}` : null, unit: "bpm" },
+    { label: "Steps", value: totals.steps },
+  ]);
+  const workouts = data.workouts.map(({ type, start, end }) => `${type} ${formatTime(start)}–${formatTime(end)}`).join(", ");
+  const isEmpty = CHARTS.every(({ key }) => data[key].length === 0);
+  document.getElementById("note").textContent = isEmpty
+    ? "Nothing for this day yet. If you wore the watch, sync it in the Zepp app and reload."
+    : workouts ? `Shaded: ${workouts}` : "No workouts";
+  const axis = {
+    start,
+    end,
+    ticks: hourTicks(start, end),
+    format: formatTime,
+    bands: data.workouts.map(workout => ({ ...workout, color: "--series-2" })),
+  };
+  for (const { key, type, gap, series = [{ field: "value" }] } of CHARTS) {
+    document.getElementById(key).closest(".card").hidden = data[key].length === 0;
+    if (!data[key].length) {
+      clearChart(key);
+    } else if (key === "sleep") {
+      const spans = data.sleep.map(({ start, end, stage }) => ({ x: [start, end], y: STAGES[stage].label, ...STAGES[stage] }));
+      renderTimeChart(key, "bar", [{ points: spans }], axis, { categories: Object.values(STAGES).map(stage => stage.label) });
+    } else {
+      // Bars are centered on the period they count.
+      const offset = type === "bar" ? STEP_BIN_SECONDS / 2 : 0;
+      renderTimeChart(key, type, series.map(({ field, ...style }) => ({
+        ...style,
+        points: data[key].filter(point => point[field] !== null).map(point => ({ x: point.timestamp + offset, y: point[field] })),
+      })), axis, { gap });
+    }
+  }
+}
+
+async function load() {
+  const today = isoDay(new Date());
+  document.getElementById("next").disabled = dateInput.value >= today;
+  history.replaceState(null, "", `/day?date=${dateInput.value}`);
+  const loaded = await fetchJson(`/api/day?date=${dateInput.value}`);
+  if (!loaded) return;
+  data = loaded;
+  render();
+}
+
+function step(days) {
+  const [year, month, day] = dateInput.value.split("-").map(Number);
+  dateInput.value = isoDay(new Date(year, month - 1, day + days));
+  load();
+}
+
+dateInput.max = isoDay(new Date());
+dateInput.value = new URLSearchParams(location.search).get("date") ?? "";
+if (!dateInput.value) dateInput.value = dateInput.max;
+document.getElementById("previous").addEventListener("click", () => step(-1));
+document.getElementById("next").addEventListener("click", () => step(1));
+dateInput.addEventListener("change", () => dateInput.value && load());
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+load();
+</script>
+</body>
+</html>
