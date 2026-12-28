@@ -81,6 +81,8 @@ def test_stages_count_from_the_previous_midnight_and_include_their_last_minute()
         {"start": midnight + 14 * 3600 + 1200, "end": midnight + 14 * 3600 + 1500, "stage": "awake"},
     ]
     assert metrics.daily_nap_minutes([record]) == [{"day": "2026-12-05", "value": 20}]
+    unworn = band_record("2026-12-06", 0, NO_SLEEP)
+    assert metrics.last_night([record, unworn]) == metrics.sleep_stages(record)[:2]
 
 
 def test_steps_sum_the_third_byte_of_each_minute_per_quarter_hour():

@@ -85,7 +85,11 @@ def dashboard(api: ZeppApi, days: int, now: int) -> dict[str, metrics.Series]:
         "hrv": metrics.daily_hrv(readiness.result()),
         "spo2": metrics.daily_average(metrics.spo2(chain.from_iterable(spot_checks))),
         "stress": metrics.daily_average(metrics.stress(stress_days.result()), since),
+        "lastNight": metrics.last_night(summaries.result()),
         "heartRate24h": metrics.heart_rate(details.result(), now - DAY_SECONDS),
+        "stress24h": [
+            point for point in metrics.stress(stress_days.result()) if point["timestamp"] >= now - DAY_SECONDS
+        ],
     }
 
 

@@ -6,47 +6,35 @@
 <title>Workouts</title>
 <link rel="stylesheet" href="/static/style.css">
 <style>
-  .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { padding: 8px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--grid); }
-  th { color: var(--text-secondary); font-weight: 600; }
-  th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
   tbody tr { cursor: pointer; }
   tbody tr:hover, tbody tr[aria-selected="true"] { background: var(--surface-hover); }
-  #detail { margin-bottom: 16px; }
-  #detail .tiles { margin: 12px 0 16px; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
-  #detail .tile-value { font-size: 24px; }
-  #detail .tiles .card, #detail .timeline .card { padding: 0; }
-  /* Below 50% is outside Zepp's zones, so it is neutral; the zones form one ordinal blue ramp. */
-  :root { --zone-0: #d6d6d6; --zone-1: #84b9f3; --zone-2: #519ced; --zone-3: #257de0; --zone-4: #1b64be; --zone-5: #0f4a96; }
-  @media (prefers-color-scheme: dark) {
-    :root { --zone-0: #3a3a3a; --zone-1: #1757ac; --zone-2: #338ced; --zone-3: #6aabf1; --zone-4: #9dc8f7; --zone-5: #cce3fd; }
+  #detail { display: grid; gap: 8px; scroll-margin-top: 52px; }
+  /* The page header wraps to two rows. */
+  @media (max-width: 400px) {
+    #detail { scroll-margin-top: 80px; }
   }
-  #zones { margin-bottom: 16px; }
-  .zone-bar { display: flex; gap: 2px; height: 28px; margin-bottom: 12px; }
-  .zone-bar div { border-radius: 4px; }
-  .zone-legend { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none; }
-  .zone-legend li { display: flex; align-items: center; gap: 8px; }
-  .zone-swatch { width: 12px; height: 12px; border-radius: 3px; }
-  .zone-legend .num { font-variant-numeric: tabular-nums; }
+  #detail-title { margin: 8px 2px 0; font-size: 14px; }
+  #detail .tiles { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+  #detail .tile-value { font-size: 22px; }
+  .zone-bar { display: flex; gap: 1px; height: 28px; margin-bottom: 8px; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="/static/charts.js"></script>
 </head>
 <body>
+<header>
+  <nav><a href="/">Daily health</a><a href="/day">Day view</a><a href="/workouts" aria-current="page">Workouts</a></nav>
+  <div class="controls"><select id="type" aria-label="Type"><option value="">All types</option></select></div>
+</header>
 <main>
-  <header>
-    <nav><a href="/">Daily health</a><a href="/day">Day view</a><a href="/workouts" aria-current="page">Workouts</a></nav>
-    <label>Type <select id="type"><option value="">All</option></select></label>
-  </header>
   <p id="error" hidden></p>
-  <section class="card" id="detail" hidden>
+  <section id="detail" hidden>
     <h2 id="detail-title"></h2>
     <div class="tiles" id="detail-tiles"></div>
-    <div id="zones">
+    <div class="card" id="zones">
       <h2>Heart rate zones (moving time)</h2>
       <div class="zone-bar" id="zone-bar"></div>
-      <ul class="zone-legend" id="zone-legend"></ul>
+      <ul class="legend" id="zone-legend"></ul>
     </div>
     <div class="timeline" id="detail-charts"></div>
   </section>
@@ -142,7 +130,7 @@ function renderZones(zones) {
   }));
   document.getElementById("zone-legend").replaceChildren(...parts.map(part => {
     const item = document.createElement("li");
-    item.innerHTML = `<span class="zone-swatch"></span><span></span><span class="muted num"></span>`;
+    item.innerHTML = `<span class="swatch"></span><span></span><span class="muted"></span>`;
     const [swatch, name, value] = item.children;
     swatch.style.background = part.color;
     name.textContent = `${part.name} · ${part.range}`;

@@ -40,7 +40,7 @@ def daily_distance(summaries: list[JsonObject]) -> Series:
 
 
 def daily_calories(summaries: list[JsonObject]) -> Series:
-    """Calories burned by the counted steps, not the day's total."""
+    """Active calories including workouts, not the day's total; it is never below the workouts' own sum."""
     return [{"day": item["date_time"], "value": _summary(item)["stp"]["cal"]} for item in summaries]
 
 
@@ -75,6 +75,12 @@ def daily_nap_minutes(summaries: list[JsonObject]) -> Series:
 def sleep_stages(item: JsonObject) -> Series:
     """The stages of the night that ended on the record's day, followed by that day's naps."""
     return _stages(item, "stage") + _stages(item, "odd_stage")
+
+
+def last_night(summaries: list[JsonObject]) -> Series:
+    """The stages of the latest night with data, without naps."""
+    nights = [stages for item in summaries if (stages := _stages(item, "stage"))]
+    return nights[-1] if nights else []
 
 
 def _stages(item: JsonObject, field: str) -> Series:

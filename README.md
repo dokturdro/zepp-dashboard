@@ -2,7 +2,7 @@
 
 Local web dashboard for Amazfit health data, read from the Zepp cloud through its unofficial API. It has three pages:
 
-- **Daily health:** 7, 30 or 90 days of heart, stress, recovery, sleep, activity, training load and weight. Click a day to open it.
+- **Daily health:** 7, 30 or 90 days of heart, stress, recovery, sleep, activity, training load and weight. Grey bands show your usual range, the middle two thirds of the days shown. Click a day to open it.
 - **Day view:** one day on a shared time axis, from falling asleep to midnight: sleep stages and naps, heart rate, stress, BioCharge, heart rate variability, respiratory rate, SpO2 and steps, with workouts shaded.
 - **Workouts:** heart rate, speed, altitude and power over time, heart rate zones, training load and training effect.
 

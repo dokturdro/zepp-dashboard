@@ -22,14 +22,58 @@ function formatDuration(seconds) {
   return hours ? `${hours}:${minutes}:${rest}` : `${minutes}:${rest}`;
 }
 
-// Tiles are { label, value, unit }; a missing value shows as a dash.
+function formatDay(day) {
+  return new Date(`${day}T00:00`).toLocaleDateString([], { day: "numeric", month: "short" });
+}
+
+// Every third full hour in local time.
+function hourTicks(start, end) {
+  const ticks = [];
+  const time = new Date(start * 1000);
+  time.setMinutes(0, 0, 0);
+  for (; time.getTime() / 1000 <= end; time.setHours(time.getHours() + 1)) {
+    if (time.getTime() / 1000 >= start && time.getHours() % 3 === 0) ticks.push(time.getTime() / 1000);
+  }
+  return ticks;
+}
+
+// A trend line scaled to its own values, for the bottom of a tile.
+function sparkline(values) {
+  const low = Math.min(...values);
+  const range = Math.max(...values) - low || 1;
+  const points = values.map((value, index) => `${index / (values.length - 1) * 100},${30 - (value - low) / range * 26}`).join(" ");
+  return `<svg viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true">
+    <polygon points="0,34 ${points} 100,34" fill="currentColor" opacity="0.15"/>
+    <polyline points="${points}" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke"/>
+  </svg>`;
+}
+
+// A half circle filled to a value from 0 to 100.
+function gauge(value) {
+  const arc = `d="M12 52 A40 40 0 0 1 92 52" fill="none" stroke-width="13" pathLength="100"`;
+  return `<svg viewBox="0 0 104 54" aria-hidden="true">
+    <path ${arc} stroke="var(--track)"/>
+    <path ${arc} stroke="currentColor" stroke-dasharray="${value} 200"/>
+  </svg>`;
+}
+
+// Tiles are { label, note, value, unit, color, trend, isGauge }; a missing value shows as a dash.
+// `trend` lists values for a sparkline, `isGauge` draws a 0-100 value as a gauge.
 function renderTiles(id, tiles) {
-  document.getElementById(id).replaceChildren(...tiles.map(({ label, value, unit = "" }) => {
+  document.getElementById(id).replaceChildren(...tiles.map(({ label, note = "", value, unit = "", color, trend, isGauge }) => {
     const tile = document.createElement("div");
-    tile.className = "card";
-    tile.innerHTML = `<div class="tile-label"></div><div class="tile-value"><span></span> <span class="tile-unit"></span></div>`;
     const hasValue = value !== null && value !== undefined;
-    tile.querySelector(".tile-label").textContent = label;
+    tile.className = `card tile ${isGauge ? "gauge" : trend ? "trend" : ""}`;
+    tile.innerHTML = `<h2><span></span><span class="muted"></span></h2>
+      <div class="figure">
+        ${isGauge ? gauge(hasValue ? value : 0) : ""}
+        <div class="tile-value"><span></span> <span class="tile-unit"></span></div>
+        ${trend?.length > 1 ? sparkline(trend) : ""}
+      </div>`;
+    const [name, day] = tile.querySelectorAll("h2 span");
+    name.textContent = label;
+    day.textContent = note;
+    if (hasValue && color) tile.querySelector(".figure").style.color = `var(${color})`;
     tile.querySelector(".tile-value span").textContent = hasValue ? value.toLocaleString() : "–";
     tile.querySelector(".tile-unit").textContent = hasValue ? unit : "";
     return tile;
@@ -47,47 +91,106 @@ function addChartCards(container, specs) {
   }));
 }
 
-// Each series is { values, label, color, reference }. Several bar series are stacked, several series
-// get a legend, and a reference series is a dashed line to compare with. onSelect gets a clicked label.
-function renderChart(id, type, labels, series, onSelect) {
-  clearChart(id);
-  const stacked = type === "bar" && series.length > 1;
-  const grid = cssVar("--grid");
+// The middle two thirds of the values, or null when there are too few to call anything usual.
+const USUAL_RANGE_MIN_VALUES = 14;
+function usualRange(values) {
+  const sorted = values.filter(value => value !== undefined).sort((a, b) => a - b);
+  if (sorted.length < USUAL_RANGE_MIN_VALUES) return null;
+  return [1 / 6, 5 / 6].map(share => {
+    const position = share * (sorted.length - 1);
+    const below = sorted[Math.floor(position)];
+    return below + (sorted[Math.ceil(position)] - below) * (position % 1);
+  });
+}
+
+const usualRangeBand = {
+  id: "usualRange",
+  beforeDatasetsDraw({ ctx, chartArea, scales }, _, { range }) {
+    if (!range) return;
+    const [bottom, top] = range.map(value => scales.y.getPixelForValue(value));
+    ctx.save();
+    ctx.fillStyle = cssVar("--usual-range");
+    ctx.fillRect(chartArea.left, top, chartArea.width, bottom - top);
+    ctx.restore();
+  },
+};
+
+// Chart.js draws on a canvas, so it needs the page's font and the theme's current colors.
+function applyTheme() {
   const text = cssVar("--text-secondary");
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  Chart.defaults.font.size = 11;
+  Chart.defaults.color = text;
+  Chart.defaults.animation = false;
+  Chart.defaults.maintainAspectRatio = false;
+  Object.assign(Chart.defaults.plugins.legend, { position: "bottom", align: "start" });
+  Object.assign(Chart.defaults.plugins.legend.labels, { boxWidth: 14, boxHeight: 3 });
+  Object.assign(Chart.defaults.plugins.tooltip, {
+    backgroundColor: cssVar("--surface-0"),
+    borderColor: cssVar("--border"),
+    borderWidth: 1,
+    cornerRadius: 2,
+    titleColor: text,
+    bodyColor: cssVar("--text-primary"),
+  });
+}
+
+// A chart with one value per day. Each series is { values, label, color, reference, fill }. Several bar
+// series are stacked, several series get a legend, and a reference series is a thin line to compare with,
+// with `fill` shading the area to the series before it. `usual` shades the usual range of the first
+// series. onSelect gets a clicked day.
+function renderChart(id, type, days, series, { onSelect, usual } = {}) {
+  clearChart(id);
+  applyTheme();
+  const stacked = type === "bar" && series.length > 1;
   charts[id] = new Chart(document.getElementById(id), {
     type,
+    plugins: [usualRangeBand],
     data: {
-      labels,
-      datasets: series.map(({ values, label, color = "--series-1", reference }) => ({
+      labels: days,
+      datasets: series.map(({ values, label, color = "--blue", reference, fill }) => ({
         label,
         data: values,
-        backgroundColor: cssVar(color),
+        backgroundColor: cssVar(color) + (fill ? "24" : ""),
         // Stacked segments are separated by a gap in the card's color.
         borderColor: cssVar(stacked ? "--surface-1" : color),
-        borderWidth: stacked ? { top: 2 } : reference ? 1 : 2,
-        borderDash: reference ? [4, 4] : [],
-        borderRadius: 4,
+        borderWidth: stacked ? { top: 1 } : type === "bar" ? 0 : reference ? 1 : 1.5,
+        borderRadius: 1,
         maxBarThickness: 24,
-        pointRadius: type === "line" && !reference && values.filter(value => value !== undefined).length <= 31 ? 3 : 0,
-        pointHoverRadius: 5,
+        fill: fill ? "-1" : false,
+        pointRadius: type === "line" && !reference && values.filter(value => value !== undefined).length <= 31 ? 2 : 0,
+        pointBackgroundColor: cssVar(color),
+        pointHoverRadius: 4,
         spanGaps: true,
-        tension: 0.2,
       })),
     },
     options: {
-      maintainAspectRatio: false,
-      animation: false,
       interaction: { mode: "index", intersect: false },
-      onClick: (event, [element]) => element && onSelect?.(labels[element.index]),
+      onClick: (event, [element]) => element && onSelect?.(days[element.index]),
       onHover: (event, [element]) => { event.native.target.style.cursor = element && onSelect ? "pointer" : ""; },
-      plugins: { legend: { display: series.length > 1, labels: { color: text, boxWidth: 12, boxHeight: 12 } } },
+      plugins: {
+        usualRange: { range: usual ? usualRange(series[0].values) : null },
+        legend: { display: series.length > 1 },
+        tooltip: { callbacks: { title: ([item]) => item && formatDay(item.label) } },
+      },
       scales: {
-        x: { stacked, grid: { display: false }, ticks: { color: text, maxTicksLimit: 8, maxRotation: 0 } },
-        y: { stacked, grid: { color: grid }, border: { display: false }, ticks: { color: text } },
+        x: {
+          stacked,
+          grid: { display: false },
+          ticks: { maxTicksLimit: 6, maxRotation: 0, callback: index => formatDay(days[index]) },
+        },
+        y: { stacked, grid: { color: cssVar("--grid") }, border: { display: false }, ticks: { maxTicksLimit: 6 } },
       },
     },
   });
 }
+
+const STAGES = {
+  awake: { label: "Awake", color: "--orange" },
+  rem: { label: "REM", color: "--sleep-rem" },
+  light: { label: "Light", color: "--sleep-light" },
+  deep: { label: "Deep", color: "--sleep-deep" },
+};
 
 // Charts on a shared time axis: a crosshair follows the pointer in all of them, and bands shade periods.
 let hoverTime = null;
@@ -125,15 +228,15 @@ const timeline = {
 // Each series is { points: [{ x, y }], label, color }; `axis` is { start, end, ticks, format, bands }.
 // Lines break where points are more than `gap` seconds apart. `categories` turns points into spans,
 // { x: [start, end], y: category, color, label }.
-function renderTimeChart(id, type, series, axis, { gap = 300, categories } = {}) {
+function renderTimeChart(id, type, series, axis, { gap = 300, categories, legend = series.length > 1 } = {}) {
   clearChart(id);
-  const text = cssVar("--text-secondary");
+  applyTheme();
   const dots = type === "scatter";
   charts[id] = new Chart(document.getElementById(id), {
     type,
     plugins: [timeline],
     data: {
-      datasets: series.map(({ points, label, color = "--series-1" }) => ({
+      datasets: series.map(({ points, label, color = "--blue" }) => ({
         label,
         data: points,
         backgroundColor: categories ? points.map(point => cssVar(point.color)) : cssVar(color),
@@ -149,12 +252,10 @@ function renderTimeChart(id, type, series, axis, { gap = 300, categories } = {})
     },
     options: {
       indexAxis: categories ? "y" : "x",
-      maintainAspectRatio: false,
-      animation: false,
       interaction: categories ? { mode: "nearest", intersect: true } : { mode: "nearest", axis: "x", intersect: false },
       plugins: {
         timeline: { bands: axis.bands },
-        legend: { display: series.length > 1, labels: { color: text, boxWidth: 12, boxHeight: 12 } },
+        legend: { display: legend },
         tooltip: {
           callbacks: {
             title: ([item]) => item && (categories ? item.raw.label : axis.format(item.parsed.x)),
@@ -173,15 +274,15 @@ function renderTimeChart(id, type, series, axis, { gap = 300, categories } = {})
           offset: false,
           grid: { display: false },
           afterBuildTicks: scale => { scale.ticks = axis.ticks.map(value => ({ value })); },
-          ticks: { color: text, maxRotation: 0, callback: axis.format },
+          ticks: { maxRotation: 0, callback: axis.format },
         },
         y: {
           ...(categories && { type: "category", labels: categories }),
           grid: { color: cssVar("--grid") },
           border: { display: false },
-          ticks: { color: text, maxTicksLimit: 6 },
+          ticks: { maxTicksLimit: 6 },
           // One width for all charts keeps their time axes aligned.
-          afterFit: scale => { scale.width = 56; },
+          afterFit: scale => { scale.width = 44; },
         },
       },
     },
