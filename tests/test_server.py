@@ -6,7 +6,7 @@ from urllib.request import urlopen
 import pytest
 import requests
 
-from zepp_dashboard import server
+from zepp_dashboard import server, settings
 
 
 class FailingApi:
@@ -66,3 +66,13 @@ def test_spot_check_windows_cover_the_range_without_gaps_or_overlap():
     assert len(windows) == 3
     assert (windows[0][0], windows[-1][1]) == (since * 1000, now * 1000)
     assert all(end + 1 == next_start for (_, end), (next_start, _) in zip(windows, windows[1:]))
+
+
+def test_own_zones_replace_the_latest_workouts_zones(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "ZONES_FILE", tmp_path / "new" / "zones.json")
+    latest = {"heart_range": "0,87;0,104;0,121;29,139;529,156;26,174"}
+    assert server.zone_bounds([latest]) == [0, 88, 105, 122, 140, 157]
+    settings.save_zones([125, 138, 151, 164, 177])
+    assert server.zone_bounds([latest]) == [0, 125, 138, 151, 164, 177]
+    settings.reset_zones()
+    assert server.zone_bounds([]) == []

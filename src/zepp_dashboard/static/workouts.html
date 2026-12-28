@@ -53,10 +53,10 @@
 </main>
 <script>
 // Zepp's names for its zones, which start at 50/60/70/80/90% of max heart rate.
-const ZONE_NAMES = ["Below 50%", "Warm-up", "Fat burning", "Aerobic", "Anaerobic", "VO2 max"];
+const ZONE_NAMES = ["Z0 Below 50%", "Z1 Warm-up", "Z2 Fat burning", "Z3 Aerobic", "Z4 Anaerobic", "Z5 VO2 max"];
 
 const DETAIL_CHARTS = [
-  { key: "heartRate", title: "Heart rate (bpm)" },
+  { key: "heartRate", title: "Heart rate (bpm)", tall: true },
   { key: "speed", title: "Speed (km/h)" },
   { key: "altitude", title: "Altitude (m)" },
   { key: "power", title: "Power (W)" },
@@ -64,6 +64,7 @@ const DETAIL_CHARTS = [
 
 let allWorkouts = [];
 let selectedRow = null;
+let selectedZones = null;
 let selectedDetail = null;
 
 function formatStart(timestamp) {
@@ -148,7 +149,10 @@ function renderDetailCharts() {
   for (const { key } of DETAIL_CHARTS) {
     const points = selectedDetail[key].map(({ elapsed, value }) => ({ x: elapsed, y: value }));
     document.getElementById(key).closest(".card").hidden = points.length === 0;
-    if (points.length) renderTimeChart(key, "line", [{ points }], axis, { gap: 60 });
+    if (points.length) {
+      const zoneBounds = key === "heartRate" ? selectedZones.map(zone => zone.minBpm) : undefined;
+      renderTimeChart(key, "line", [{ points }], axis, { gap: 60, zoneBounds });
+    }
   }
 }
 
@@ -183,7 +187,7 @@ async function showDetail(workout, row) {
   const detail = document.getElementById("detail");
   document.getElementById("detail-title").textContent = `${workout.type} · ${formatStart(workout.start)}`;
   renderTiles("detail-tiles", detailTiles(workout));
-  renderZones(workout.heartRateZones);
+  document.getElementById("zones").hidden = true;
   detail.hidden = false;
   detail.scrollIntoView({ behavior: "smooth", block: "start" });
 
@@ -192,7 +196,9 @@ async function showDetail(workout, row) {
   const params = new URLSearchParams({ trackid: workout.trackId, source: workout.source });
   const data = await fetchJson(`/api/workouts/detail?${params}`);
   if (!data) return;
+  selectedZones = data.heartRateZones ?? workout.heartRateZones;
   selectedDetail = data;
+  renderZones(selectedZones);
   renderDetailCharts();
 }
 

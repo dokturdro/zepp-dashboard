@@ -15,8 +15,8 @@ from itertools import chain
 from pathlib import PurePosixPath
 from urllib.parse import parse_qs, urlparse
 
-from zepp_dashboard import metrics, workouts
-from zepp_dashboard.zepp_api import ZeppApi, describe_error
+from zepp_dashboard import metrics, settings, workouts
+from zepp_dashboard.zepp_api import JsonObject, ZeppApi, describe_error
 
 STATIC = files("zepp_dashboard").joinpath("static")
 PAGES = {"/": "index.html", "/day": "day.html", "/workouts": "workouts.html"}
@@ -106,6 +106,7 @@ def day_timeline(api: ZeppApi, day: date) -> dict[str, object]:
         hrv = pool.submit(api.device_events, "HRVRMSSD", *window, sub_type="real_data")
         respiration = pool.submit(api.device_events, "RespiratoryRate", *window, sub_type="real_data")
         recent_workouts = pool.submit(api.workouts_before, end)
+    earlier_workouts = recent_workouts.result()
     today = [item for item in details.result() if item["date_time"] == day.isoformat()]
     sleep = [stage for item in today for stage in metrics.sleep_stages(item)]
     start = min([midnight] + [stage["start"] for stage in sleep])
@@ -129,20 +130,32 @@ def day_timeline(api: ZeppApi, day: date) -> dict[str, object]:
         "start": start,
         "end": end,
         "totals": {key: values[0]["value"] if values else None for key, values in totals.items()},
+        "zoneBounds": zone_bounds(earlier_workouts),
         "sleep": sleep,
         "workouts": [
             {"start": int(item["trackid"]), "end": int(item["end_time"]), "type": workouts.type_name(item["type"])}
-            for item in reversed(recent_workouts.result())
+            for item in reversed(earlier_workouts)
             if int(item["trackid"]) >= start
         ],
         **{key: [point for point in points if start <= point["timestamp"] < end] for key, points in series.items()},
     }
 
 
-def workout_detail(api: ZeppApi, track_id: str, source: str) -> dict[str, metrics.Series]:
+def zone_bounds(earlier_workouts: list[JsonObject]) -> list[int]:
+    """The lowest bpm of each zone: the user's own, or those of the latest workout, as Zepp has them only there."""
+    if own_zones := settings.load_zones():
+        return [0, *own_zones]
+    return [zone["minBpm"] for item in earlier_workouts[:1] for zone in workouts.heart_rate_zones(item)]
+
+
+def workout_detail(api: ZeppApi, track_id: str, source: str) -> dict[str, metrics.Series | None]:
     detail = api.workout_detail(track_id, source)
+    heart_rates = workouts.heart_rate(detail)
+    own_zones = settings.load_zones()
     return {
-        "heartRate": workouts.heart_rate(detail),
+        # Without own zones, the page shows the ones in the workout's summary.
+        "heartRateZones": workouts.time_in_zones(heart_rates, [0, *own_zones]) if own_zones else None,
+        "heartRate": heart_rates,
         "speed": workouts.speed(detail),
         "altitude": workouts.altitude(detail),
         "power": workouts.power(detail),

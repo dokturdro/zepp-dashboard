@@ -1,7 +1,8 @@
 @import "https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5.1.0/index.css";
 
-/* Blue, orange and green stay distinct for color-blind readers in both themes. The sleep stages and
-   heart rate zones are ordered, so each is one blue ramp; time awake and below the zones is outside it. */
+/* Blue, orange and green stay distinct for color-blind readers in both themes. The sleep
+   stages are ordered, so they are one blue ramp with time awake outside it. The heart rate zones use the
+   colors most watches do: gray, blue, green, orange, red. */
 :root {
   color-scheme: light;
   --surface-0: #f4f5f5;
@@ -19,12 +20,12 @@
   --sleep-deep: #1a4fa3;
   --sleep-light: #3274d9;
   --sleep-rem: #8ab8ff;
-  --zone-0: #d3d6da;
-  --zone-1: #8ab8ff;
-  --zone-2: #5794f2;
-  --zone-3: #3274d9;
-  --zone-4: #1f5ab8;
-  --zone-5: #143f85;
+  --zone-0: #9aa1ab;
+  --zone-1: #5f6670;
+  --zone-2: var(--blue);
+  --zone-3: var(--green);
+  --zone-4: var(--orange);
+  --zone-5: #c4162a;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -44,12 +45,9 @@
     --sleep-deep: #1f60c4;
     --sleep-light: #5794f2;
     --sleep-rem: #8ab8ff;
-    --zone-0: #3a3f46;
-    --zone-1: #1f60c4;
-    --zone-2: #3d7fe8;
-    --zone-3: #6ea4f7;
-    --zone-4: #9fc4ff;
-    --zone-5: #d0e2ff;
+    --zone-0: #7f8791;
+    --zone-1: #c3c8cf;
+    --zone-5: #d11f4b;
   }
 }
 * { box-sizing: border-box; }
@@ -133,6 +131,8 @@ summary { padding: 8px 2px; font-weight: 500; cursor: pointer; }
 .chart { position: relative; height: 180px; }
 .timeline { display: grid; gap: 8px; }
 .timeline .chart { height: 130px; }
+/* Tall enough to tell the heart rate zones apart. */
+.timeline .tall .chart { height: 220px; }
 [aria-busy="true"] .chart canvas { opacity: 0.3; }
 [aria-busy="true"] .chart::after { content: "Loading…"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-secondary); }
 

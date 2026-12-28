@@ -4,7 +4,7 @@ Local web dashboard for Amazfit health data, read from the Zepp cloud through it
 
 - **Daily health:** 7, 30 or 90 days of heart, stress, recovery, sleep, activity, training load and weight. Grey bands show your usual range, the middle two thirds of the days shown. Click a day to open it.
 - **Day view:** one day on a shared time axis, from falling asleep to midnight: sleep stages and naps, heart rate, stress, BioCharge, heart rate variability, respiratory rate, SpO2 and steps, with workouts shaded.
-- **Workouts:** heart rate, speed, altitude and power over time, heart rate zones, training load and training effect.
+- **Workouts:** heart rate colored by zone, speed, altitude and power over time, time per zone, training load and training effect.
 
 Charts without data for your watch are hidden. Keep using the Zepp app as usual; the dashboard reads what it syncs.
 
@@ -20,6 +20,12 @@ uv run zepp-dashboard serve   # opens http://127.0.0.1:8765; if already running,
 The dashboard logs in as Zepp's web client, which has its own session next to the phone app's. It keeps that session in Credential Manager and only logs in again when Zepp rejects it.
 
 For a desktop shortcut, point it at `uv run --project <path-to-this-repo> zepp-dashboard serve` with a minimized window. Closing that window stops the dashboard.
+
+Zepp stores heart rate zones with each workout, so changing them in the app doesn't affect older ones. To use your own for all workouts, give the lowest bpm of zones 1 to 5; without numbers, the command goes back to Zepp's:
+
+```sh
+uv run zepp-dashboard zones 110 125 140 155 170
+```
 
 Data is fetched live on each page load; a 90-day view takes about 5 seconds, a single day about 1.
 

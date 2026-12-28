@@ -47,11 +47,11 @@ def test_summary_converts_zepp_strings_and_names_the_type():
         "reps": None,
         "heartRateZones": [
             {"minBpm": 0, "seconds": 0},
-            {"minBpm": 87, "seconds": 0},
-            {"minBpm": 104, "seconds": 0},
-            {"minBpm": 121, "seconds": 29},
-            {"minBpm": 139, "seconds": 529},
-            {"minBpm": 156, "seconds": 26},
+            {"minBpm": 88, "seconds": 0},
+            {"minBpm": 105, "seconds": 0},
+            {"minBpm": 122, "seconds": 29},
+            {"minBpm": 140, "seconds": 529},
+            {"minBpm": 157, "seconds": 26},
         ],
     }
 
@@ -70,6 +70,16 @@ def test_speed_and_altitude_convert_units_and_skip_missing_altitude():
     assert workouts.speed(detail) == [{"elapsed": 1, "value": 5.4}, {"elapsed": 3, "value": 36.0}]
     assert workouts.altitude(detail) == [{"elapsed": 4, "value": 46.8}]
     assert workouts.power(detail) == []
+
+
+def test_time_in_zones_includes_the_lower_bound_and_skips_pauses():
+    readings = [(0, 90), (1, 99), (2, 100), (62, 100), (65, 119), (66, 120)]
+    series = [{"elapsed": elapsed, "value": bpm} for elapsed, bpm in readings]
+    assert workouts.time_in_zones(series, [0, 100, 120]) == [
+        {"minBpm": 0, "seconds": 1},
+        {"minBpm": 100, "seconds": 4},
+        {"minBpm": 120, "seconds": 1},
+    ]
 
 
 def test_heart_rate_accumulates_deltas_and_treats_empty_time_delta_as_one_second():

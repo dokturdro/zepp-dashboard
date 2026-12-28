@@ -29,7 +29,7 @@ const STEP_BIN_SECONDS = 15 * 60;
 // `gap` is in seconds; feeds measured less often than every few minutes are dots or allow longer gaps.
 const CHARTS = [
   { key: "sleep", title: "Sleep stages, with naps" },
-  { key: "heartRate", title: "Heart rate (bpm)", type: "line" },
+  { key: "heartRate", title: "Heart rate (bpm)", tall: true, type: "line" },
   { key: "stress", title: "Stress (0–100)", type: "line", gap: 900, series: [{ field: "value", color: "--orange" }] },
   {
     key: "bioCharge",
@@ -78,7 +78,7 @@ function render() {
     end,
     ticks: hourTicks(start, end),
     format: formatTime,
-    bands: data.workouts.map(workout => ({ ...workout, color: "--orange" })),
+    bands: data.workouts.map(workout => ({ ...workout, color: "--text-secondary" })),
   };
   for (const { key, type, gap, series = [{ field: "value" }] } of CHARTS) {
     document.getElementById(key).closest(".card").hidden = data[key].length === 0;
@@ -93,7 +93,7 @@ function render() {
       renderTimeChart(key, type, series.map(({ field, ...style }) => ({
         ...style,
         points: data[key].filter(point => point[field] !== null).map(point => ({ x: point.timestamp + offset, y: point[field] })),
-      })), axis, { gap });
+      })), axis, { gap, zoneBounds: key === "heartRate" && data.zoneBounds.length ? data.zoneBounds : undefined });
     }
   }
 }

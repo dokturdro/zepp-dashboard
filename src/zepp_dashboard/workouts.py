@@ -1,6 +1,8 @@
 """Workout list and per-workout series decoded from raw Zepp cloud records."""
 
 import json
+from bisect import bisect_right
+from itertools import pairwise
 
 from zepp_dashboard.metrics import Series
 from zepp_dashboard.zepp_api import JsonObject
@@ -17,6 +19,8 @@ WORKOUT_TYPES = {
 # What Zepp stores in numeric fields that don't apply to a workout.
 NOT_APPLICABLE = {-1, -20000, -274, -361}
 NO_ALTITUDE = -2_000_000
+# Heart rate is recorded about every second, so longer intervals are pauses.
+MAX_READING_INTERVAL_SECONDS = 5
 
 
 def type_name(code: int) -> str:
@@ -65,12 +69,22 @@ def repetitions(item: JsonObject) -> int | None:
 def heart_rate_zones(item: JsonObject) -> Series:
     """Decode `heart_range`: six "seconds,upperBpm" pairs, Zepp's moving time per zone.
 
-    The bounds are 50/60/.../100% of the profile's max heart rate. A zone holds the time below
-    its bound and at or above the previous one; the last holds everything from the 90% bound up.
+    A zone holds the time above the previous bound up to and including its own; the last also holds
+    everything above. By default the bounds are 50/60/.../100% of the profile's max heart rate.
     """
     pairs = [pair.split(",") for pair in item["heart_range"].split(";")]
-    lower_bounds = [0] + [int(bound) for _, bound in pairs[:-1]]
+    lower_bounds = [0] + [int(bound) + 1 for _, bound in pairs[:-1]]
     return [{"minBpm": lower, "seconds": int(seconds)} for (seconds, _), lower in zip(pairs, lower_bounds)]
+
+
+def time_in_zones(heart_rates: Series, lower_bounds: list[int]) -> Series:
+    """Moving time per zone for other bounds than Zepp's; within about 1% of `heart_range` for the same ones."""
+    zones = [{"minBpm": bound, "seconds": 0} for bound in lower_bounds]
+    for previous, point in pairwise(heart_rates):
+        seconds = point["elapsed"] - previous["elapsed"]
+        if seconds <= MAX_READING_INTERVAL_SECONDS:
+            zones[bisect_right(lower_bounds, point["value"]) - 1]["seconds"] += seconds
+    return zones
 
 
 def heart_rate(detail: JsonObject) -> Series:

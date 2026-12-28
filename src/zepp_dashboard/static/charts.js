@@ -80,11 +80,11 @@ function renderTiles(id, tiles) {
   }));
 }
 
-// Adds an empty chart card per { key, title } to a container.
+// Adds an empty chart card per { key, title, tall } to a container.
 function addChartCards(container, specs) {
-  container.append(...specs.map(({ key, title }) => {
+  container.append(...specs.map(({ key, title, tall }) => {
     const card = document.createElement("div");
-    card.className = "card";
+    card.className = `card ${tall ? "tall" : ""}`;
     card.innerHTML = `<h2></h2><div class="chart"><canvas id="${key}"></canvas></div>`;
     card.querySelector("h2").textContent = title;
     return card;
@@ -192,11 +192,51 @@ const STAGES = {
   deep: { label: "Deep", color: "--sleep-deep" },
 };
 
+// The heart rate zone, 0 to 5, for the zones' lower bounds.
+function zoneOf(bpm, bounds) {
+  return bounds.findLastIndex(bound => bpm >= bound);
+}
+
+// Colors a chart by height: each zone's color from its lower bound up to the next one.
+function zoneGradient({ ctx, chartArea, scales }, bounds) {
+  if (!chartArea) return undefined;
+  const { top, bottom, height } = chartArea;
+  const gradient = ctx.createLinearGradient(0, bottom, 0, top);
+  const position = bpm => Math.min(Math.max((bottom - scales.y.getPixelForValue(bpm)) / height, 0), 1);
+  bounds.forEach((bound, zone) => {
+    const color = cssVar(`--zone-${zone}`);
+    gradient.addColorStop(position(bound), color);
+    gradient.addColorStop(zone + 1 < bounds.length ? position(bounds[zone + 1]) : 1, color);
+  });
+  return gradient;
+}
+
+// Shades the zones behind the line and names them in the right margin.
+function drawZones(chart, bounds) {
+  const { ctx, chartArea, scales } = chart;
+  ctx.save();
+  ctx.globalAlpha = 0.12;
+  ctx.fillStyle = zoneGradient(chart, bounds);
+  ctx.fillRect(chartArea.left, chartArea.top, chartArea.width, chartArea.height);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = cssVar("--text-secondary");
+  ctx.font = `11px ${Chart.defaults.font.family}`;
+  ctx.textBaseline = "middle";
+  bounds.forEach((bound, zone) => {
+    const low = Math.min(scales.y.getPixelForValue(bound), chartArea.bottom);
+    const high = zone + 1 < bounds.length ? Math.max(scales.y.getPixelForValue(bounds[zone + 1]), chartArea.top) : chartArea.top;
+    if (low - high >= 11) ctx.fillText(`Z${zone}`, chartArea.right + 6, (low + high) / 2);
+  });
+  ctx.restore();
+}
+
 // Charts on a shared time axis: a crosshair follows the pointer in all of them, and bands shade periods.
 let hoverTime = null;
 const timeline = {
   id: "timeline",
-  beforeDatasetsDraw({ ctx, chartArea, scales }, _, { bands = [] }) {
+  beforeDatasetsDraw(chart, _, { bands = [], zoneBounds }) {
+    const { ctx, chartArea, scales } = chart;
+    if (zoneBounds) drawZones(chart, zoneBounds);
     ctx.save();
     ctx.globalAlpha = 0.15;
     for (const { start, end, color } of bands) {
@@ -227,11 +267,13 @@ const timeline = {
 
 // Each series is { points: [{ x, y }], label, color }; `axis` is { start, end, ticks, format, bands }.
 // Lines break where points are more than `gap` seconds apart. `categories` turns points into spans,
-// { x: [start, end], y: category, color, label }.
-function renderTimeChart(id, type, series, axis, { gap = 300, categories, legend = series.length > 1 } = {}) {
+// { x: [start, end], y: category, color, label }. `zoneBounds`, the lower bound of each heart rate zone,
+// colors the line and background by zone.
+function renderTimeChart(id, type, series, axis, { gap = 300, categories, zoneBounds, legend = series.length > 1 } = {}) {
   clearChart(id);
   applyTheme();
   const dots = type === "scatter";
+  const zoneColor = ({ chart }) => zoneGradient(chart, zoneBounds);
   charts[id] = new Chart(document.getElementById(id), {
     type,
     plugins: [timeline],
@@ -239,8 +281,8 @@ function renderTimeChart(id, type, series, axis, { gap = 300, categories, legend
       datasets: series.map(({ points, label, color = "--blue" }) => ({
         label,
         data: points,
-        backgroundColor: categories ? points.map(point => cssVar(point.color)) : cssVar(color),
-        borderColor: cssVar(color),
+        backgroundColor: zoneBounds ? zoneColor : categories ? points.map(point => cssVar(point.color)) : cssVar(color),
+        borderColor: zoneBounds ? zoneColor : cssVar(color),
         borderWidth: type === "line" ? 1.5 : 0,
         borderSkipped: false,
         barPercentage: categories ? 1 : 0.9,
@@ -251,16 +293,25 @@ function renderTimeChart(id, type, series, axis, { gap = 300, categories, legend
       })),
     },
     options: {
+      // Room for the zone names; the same in all charts to keep their time axes aligned.
+      layout: { padding: { right: 24 } },
       indexAxis: categories ? "y" : "x",
       interaction: categories ? { mode: "nearest", intersect: true } : { mode: "nearest", axis: "x", intersect: false },
       plugins: {
-        timeline: { bands: axis.bands },
+        timeline: { bands: axis.bands, zoneBounds },
         legend: { display: legend },
         tooltip: {
           callbacks: {
             title: ([item]) => item && (categories ? item.raw.label : axis.format(item.parsed.x)),
+            ...(zoneBounds && {
+              labelColor: ({ parsed }) => {
+                const color = cssVar(`--zone-${zoneOf(parsed.y, zoneBounds)}`);
+                return { backgroundColor: color, borderColor: color };
+              },
+            }),
             label: item => categories
               ? `${axis.format(item.raw.x[0])} – ${axis.format(item.raw.x[1])}`
+              : zoneBounds ? `${item.parsed.y} · Z${zoneOf(item.parsed.y, zoneBounds)}`
               : [item.dataset.label, item.formattedValue.replace(/^\(.*, (.*)\)$/, "$1")].filter(Boolean).join(": "),
           },
         },
