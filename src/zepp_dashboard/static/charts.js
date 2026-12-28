@@ -124,14 +124,106 @@ function usualRange(values) {
   });
 }
 
-const usualRangeBand = {
+const usualRangeLines = {
   id: "usualRange",
   beforeDatasetsDraw({ ctx, chartArea, scales }, _, { range }) {
     if (!range) return;
-    const [bottom, top] = range.map(value => scales.y.getPixelForValue(value));
     ctx.save();
-    ctx.fillStyle = cssVar("--usual-range");
-    ctx.fillRect(chartArea.left, top, chartArea.width, bottom - top);
+    ctx.strokeStyle = cssVar("--text-secondary");
+    ctx.setLineDash([2, 4]);
+    for (const value of range) {
+      const y = scales.y.getPixelForValue(value);
+      ctx.beginPath();
+      ctx.moveTo(chartArea.left, y);
+      ctx.lineTo(chartArea.right, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+};
+
+// Shades the background by rating. The limits can differ by day, so each day's column is drawn on its own,
+// on whole pixels to leave no seams.
+const ratingBackground = {
+  id: "ratingBackground",
+  beforeDatasetsDraw({ ctx, chartArea, scales }, _, { bandsByDay }) {
+    if (!bandsByDay) return;
+    const { left, right, top, bottom } = chartArea;
+    const edge = index => {
+      const middle = (scales.x.getPixelForValue(index - 1) + scales.x.getPixelForValue(index)) / 2;
+      return Math.round(index === 0 ? left : index === bandsByDay.length ? right : middle);
+    };
+    const height = value => Math.min(Math.max(scales.y.getPixelForValue(value), top), bottom);
+    ctx.save();
+    ctx.globalAlpha = Number(cssVar("--zone-shade"));
+    bandsByDay.forEach((bands, day) => bands?.forEach(([lowest, color], index) => {
+      const lower = index === 0 ? bottom : height(lowest);
+      const upper = index + 1 < bands.length ? height(bands[index + 1][0]) : top;
+      ctx.fillStyle = cssVar(color);
+      ctx.fillRect(edge(day), upper, edge(day + 1) - edge(day), lower - upper);
+    }));
+    ctx.restore();
+  },
+};
+
+// Bars stand close together, so their numbers are short: 8.94 becomes 8.9 and 11170 becomes 11k.
+function shortNumber(value) {
+  if (value >= 1000) return `${shortNumber(value / 1000)}k`;
+  return String(value < 10 ? Math.round(value * 10) / 10 : Math.round(value));
+}
+
+// Whether a chart's days are too close together for level numbers.
+const isCrowded = chart => chart.width / chart.data.labels.length < 16;
+
+// Writes each day's value above its point or bar, turned upwards when days are close together. If another
+// number is in the way, a point's goes below it. If that doesn't help, the later day keeps its number. A
+// number that would cover a neighboring bar is left out.
+const valueLabels = {
+  id: "valueLabels",
+  afterDatasetsDraw(chart, _, { values, colors }) {
+    const top = chart.getSortedVisibleDatasetMetas().at(-1);
+    if (!colors || !top) return;
+    const { ctx } = chart;
+    const isBar = chart.config.type === "bar";
+    const turned = isCrowded(chart);
+    ctx.save();
+    ctx.font = `600 ${isBar || turned ? 9 : 10}px ${Chart.defaults.font.family}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const labels = [];
+    for (let index = values.length - 1; index >= 0; index--) {
+      if (values[index] === undefined) continue;
+      const point = top.data[index];
+      const text = isBar ? shortNumber(values[index]) : String(values[index]);
+      const halfLength = ctx.measureText(text).width / 2 + (isBar ? 0 : 1);
+      const halfLine = isBar ? 4 : 5;
+      const [halfWidth, halfHeight] = turned ? [3, halfLength] : [halfLength, halfLine];
+      const distance = halfHeight + (isBar ? 4 : 6);
+      const x = Math.min(point.x, chart.width - halfWidth);
+      const isFree = y =>
+        !labels.some(other => Math.abs(other.x - x) < other.halfWidth + halfWidth && Math.abs(other.y - y) < other.halfHeight + halfHeight)
+        && !(isBar && top.data.some(bar =>
+          bar !== point && Math.abs(bar.x - x) < bar.width / 2 + halfWidth && bar.y < y + halfHeight));
+      const y = (isBar ? [point.y - distance] : [point.y - distance, point.y + distance]).find(isFree);
+      if (y !== undefined) labels.push({ text, x, y, halfWidth, halfHeight, color: colors[index] });
+    }
+    const write = (method, { text, x, y }) => {
+      ctx.save();
+      ctx.translate(x, y);
+      if (turned) ctx.rotate(-Math.PI / 2);
+      ctx[method](text, 0, 0);
+      ctx.restore();
+    };
+    // An outline in the card's color keeps the numbers readable on top of the line. All outlines come first,
+    // so that none covers a number.
+    ctx.lineWidth = turned ? 2 : 3;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = cssVar("--surface-1");
+    for (const label of labels) write("strokeText", label);
+    for (const label of labels) {
+      ctx.fillStyle = label.color;
+      write("fillText", label);
+    }
     ctx.restore();
   },
 };
@@ -156,40 +248,49 @@ function applyTheme() {
   });
 }
 
-// A chart with one value per day. Each series is { values, label, color, reference, fill }. Several bar
-// series are stacked, several series get a legend, and a reference series is a thin line to compare with,
-// with `fill` shading the area to the series before it. `usual` shades the usual range of the first
-// series. onSelect gets a clicked day.
-function renderChart(id, type, days, series, { onSelect, usual } = {}) {
+// A chart with one value per day. Each series is { values, label, color }. Several series are stacked bars
+// with a legend. `usual` marks the usual range of the first series. onSelect gets a clicked day.
+// `rating` has one entry per day in each of its lists: `values` are written into the chart, `colors` are for
+// those numbers and for points and unstacked bars, and `bandsByDay` shades the background with
+// [lowest value, color] bands. A missing color is grey.
+function renderChart(id, type, days, series, { onSelect, usual, rating = {} } = {}) {
   clearChart(id);
   applyTheme();
   const stacked = type === "bar" && series.length > 1;
+  const labelColors = rating.colors?.map(color => cssVar(color ?? "--text-secondary"));
+  const shown = series[0].values.filter(value => value != null);
+  const lowest = Math.min(...shown);
+  const nearZero = lowest >= 0 && lowest < 0.15 * Math.max(...shown);
   charts[id] = new Chart(document.getElementById(id), {
     type,
-    plugins: [usualRangeBand],
+    plugins: [ratingBackground, usualRangeLines, valueLabels],
     data: {
       labels: days,
-      datasets: series.map(({ values, label, color = "--blue", reference, fill }) => ({
+      datasets: series.map(({ values, label, color = "--blue" }) => ({
         label,
         data: values,
-        backgroundColor: cssVar(color) + (fill ? "24" : ""),
+        backgroundColor: type === "bar" && !stacked && labelColors || cssVar(color),
         // Stacked segments are separated by a gap in the card's color.
         borderColor: cssVar(stacked ? "--surface-1" : color),
-        borderWidth: stacked ? { top: 1 } : type === "bar" ? 0 : reference ? 1 : 1.5,
+        borderWidth: stacked ? { top: 1 } : type === "bar" ? 0 : 1.5,
         borderRadius: 1,
         maxBarThickness: 24,
-        fill: fill ? "-1" : false,
-        pointRadius: type === "line" && !reference && values.filter(value => value !== undefined).length <= 31 ? 2 : 0,
-        pointBackgroundColor: cssVar(color),
+        pointRadius: days.length <= 31 ? 3.5 : 2.5,
+        pointBackgroundColor: labelColors ?? cssVar(color),
+        pointBorderWidth: 0,
         pointHoverRadius: 4,
         spanGaps: true,
       })),
     },
     options: {
+      // Numbers turned upwards need more room above the highest value.
+      layout: { padding: { top: ({ chart }) => labelColors && isCrowded(chart) ? 16 : 0 } },
       interaction: { mode: "index", intersect: false },
       onClick: (event, [element]) => element && onSelect?.(days[element.index]),
       onHover: (event, [element]) => { event.native.target.style.cursor = element && onSelect ? "pointer" : ""; },
       plugins: {
+        valueLabels: { values: rating.values, colors: labelColors },
+        ratingBackground: { bandsByDay: rating.bandsByDay },
         usualRange: { range: usual ? usualRange(series[0].values) : null },
         legend: { display: series.length > 1 },
         tooltip: { callbacks: { title: ([item]) => item && formatDay(item.label) } },
@@ -200,7 +301,16 @@ function renderChart(id, type, days, series, { onSelect, usual } = {}) {
           grid: { display: false },
           ticks: { maxTicksLimit: 6, maxRotation: 0, callback: index => formatDay(days[index]) },
         },
-        y: { stacked, grid: { color: cssVar("--grid") }, border: { display: false }, ticks: { maxTicksLimit: 6 } },
+        y: {
+          stacked,
+          // Room for the numbers above the highest and below the lowest point.
+          grace: !labelColors ? 0 : type === "bar" ? "5%" : "15%",
+          // That room must not take the axis below zero when no value is. Bars always start at zero.
+          beginAtZero: type === "bar" || nearZero,
+          grid: { color: cssVar("--grid") },
+          border: { display: false },
+          ticks: { maxTicksLimit: 6 },
+        },
       },
     },
   });

@@ -150,3 +150,12 @@ def test_daily_stress_regroups_points_by_local_day_and_drops_points_before_since
         {"day": "2026-12-04", "value": 25},
         {"day": "2026-12-05", "value": 40},
     ]
+
+
+def test_baselines_come_from_the_readiness_records_and_skip_missing_ones():
+    readiness = [
+        {"timestamp": str(local_ms("2026-12-04 00:00")), "hrvBaseline": "35", "rhrBaseline": "72"},
+        {"timestamp": str(local_ms("2026-12-05 00:00")), "hrvBaseline": "255", "rhrBaseline": "255"},
+    ]
+    assert metrics.daily_hrv_baseline(readiness) == [{"day": "2026-12-04", "value": 35}]
+    assert metrics.daily_resting_heart_rate_baseline(readiness) == [{"day": "2026-12-04", "value": 72}]

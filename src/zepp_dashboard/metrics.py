@@ -192,6 +192,15 @@ def daily_hrv(readiness: list[JsonObject]) -> Series:
     return _daily_scores(readiness, "sleepHRV", HRV_RANGE)
 
 
+def daily_hrv_baseline(readiness: list[JsonObject]) -> Series:
+    """The personal heart rate variability Zepp compares each night with."""
+    return _daily_scores(readiness, "hrvBaseline", HRV_RANGE)
+
+
+def daily_resting_heart_rate_baseline(readiness: list[JsonObject]) -> Series:
+    return _daily_scores(readiness, "rhrBaseline", HEART_RATE_RANGE)
+
+
 def daily_skin_temperature(readiness: list[JsonObject]) -> Series:
     """Overnight deviation from the personal baseline in °C. Zepp doesn't document the unit;
     hundredths of a degree fit the observed range of about ±0.4."""

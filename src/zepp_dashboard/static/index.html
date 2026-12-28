@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/static/style.css">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="/static/charts.js"></script>
+<script src="/static/ratings.js"></script>
 </head>
 <body>
 <header>
@@ -42,32 +43,33 @@
   <p class="muted" id="hint">Click a day in any chart below to open it.</p>
 </main>
 <script>
+// Tiles are colored by their rating.
 const TILES = [
-  { key: "readiness", label: "Readiness", color: "--green", isGauge: true },
-  { key: "sleepScore", label: "Sleep score", color: "--green", isGauge: true },
-  { key: "sleepHours", label: "Sleep", unit: "h", color: "--blue" },
-  { key: "restingHeartRate", label: "Resting HR", unit: "bpm", color: "--blue" },
-  { key: "hrv", label: "HRV", unit: "ms", color: "--blue" },
-  { key: "spo2", label: "Blood oxygen", unit: "%", color: "--blue" },
-  { key: "stress", label: "Stress", color: "--orange" },
-  { key: "steps", label: "Steps", color: "--green" },
-  { key: "weeklyTrainingLoad", label: "7-day load", color: "--blue" },
-  { key: "pai", label: "PAI", color: "--blue" },
+  { key: "readiness", label: "Readiness", isGauge: true },
+  { key: "sleepScore", label: "Sleep score", isGauge: true },
+  { key: "sleepHours", label: "Sleep", unit: "h" },
+  { key: "restingHeartRate", label: "Resting HR", unit: "bpm" },
+  { key: "hrv", label: "HRV", unit: "ms" },
+  { key: "spo2", label: "Blood oxygen", unit: "%" },
+  { key: "stress", label: "Stress" },
+  { key: "steps", label: "Steps" },
+  { key: "weeklyTrainingLoad", label: "7-day load" },
+  { key: "pai", label: "PAI" },
 ];
 const LAST_24H = [
   { key: "heartRate24h", label: "Heart rate (bpm)", color: "--blue" },
   { key: "stress24h", label: "Stress (0–100)", color: "--orange" },
 ];
 // `source` names the data when it isn't the chart's key; `series` lists fields other than "value".
-// `usual` shades the usual range.
+// `usual` marks the usual range.
 const GROUPS = {
   "Heart and stress": [
     { key: "restingHeartRate", title: "Resting heart rate (bpm)", type: "line", usual: true },
     { key: "spo2", title: "Blood oxygen, daily average (%)", type: "line", usual: true },
-    { key: "stress", title: "Stress, daily average (0–100)", type: "line", usual: true, series: [{ field: "value", color: "--orange" }] },
+    { key: "stress", title: "Stress, daily average (0–100)", type: "line", usual: true },
   ],
   "Recovery": [
-    { key: "readiness", title: "Readiness (0–100)", type: "line", usual: true, series: [{ field: "value", color: "--green" }] },
+    { key: "readiness", title: "Readiness (0–100)", type: "line", usual: true },
     { key: "hrv", title: "Overnight heart rate variability (ms)", type: "line", usual: true },
     { key: "skinTemperature", title: "Overnight skin temperature, difference from baseline (°C)", type: "line", usual: true },
     { key: "respiratoryRate", title: "Respiratory rate, daily average (breaths/min)", type: "line", usual: true },
@@ -83,26 +85,17 @@ const GROUPS = {
         { field: "rem", ...STAGES.rem },
       ],
     },
-    { key: "sleepScore", title: "Sleep score (0–100)", type: "line", usual: true, series: [{ field: "value", color: "--green" }] },
-    { key: "awake", source: "sleepHours", title: "Awake during the night (minutes)", type: "bar", series: [{ field: "awakeMinutes", color: STAGES.awake.color }] },
+    { key: "sleepScore", title: "Sleep score (0–100)", type: "line", usual: true },
+    { key: "awake", source: "sleepHours", title: "Awake during the night (minutes)", type: "bar", series: [{ field: "awakeMinutes" }] },
     { key: "napMinutes", title: "Naps (minutes asleep)", type: "bar" },
     { key: "oxygenDips", title: "Oxygen dips per hour of sleep", type: "line" },
   ],
   "Activity and body": [
-    { key: "steps", title: "Steps per day", type: "bar", series: [{ field: "value", color: "--green" }] },
-    { key: "distance", title: "Distance on foot (km)", type: "bar", series: [{ field: "value", color: "--green" }] },
-    { key: "calories", title: "Active calories, workouts included", type: "bar", series: [{ field: "value", color: "--green" }] },
+    { key: "steps", title: "Steps per day", type: "bar" },
+    { key: "distance", title: "Distance on foot (km)", type: "bar" },
+    { key: "calories", title: "Active calories, workouts included", type: "bar" },
     { key: "trainingLoad", title: "Training load per day", type: "bar" },
-    {
-      key: "weeklyTrainingLoad",
-      title: "Training load, 7-day sum",
-      type: "line",
-      series: [
-        { field: "value", label: "Load" },
-        { field: "optimalMin", label: "Optimal from", color: "--green", reference: true },
-        { field: "optimalMax", label: "Optimal to", color: "--green", reference: true, fill: true },
-      ],
-    },
+    { key: "weeklyTrainingLoad", title: "Training load, 7-day sum", type: "line" },
     { key: "pai", title: "PAI, 7-day score", type: "line" },
     { key: "weight", title: "Weight (kg)", type: "line" },
   ],
@@ -117,6 +110,17 @@ for (const [name, specs] of Object.entries(GROUPS)) {
   group.querySelector("summary").textContent = name;
   addChartCards(group.querySelector("section"), specs);
   document.querySelector("main").append(group);
+  for (const { key } of specs) {
+    if (!RATINGS[key]) continue;
+    const legend = document.createElement("span");
+    legend.className = "rating-key muted";
+    legend.append(...RATINGS[key].labels.map((label, level) => {
+      const item = document.createElement("span");
+      item.innerHTML = `<i style="background: var(${(RATINGS[key].colors ?? RATING_COLORS)[level]})"></i>${label}`;
+      return item;
+    }));
+    group.querySelector(`#${key}`).closest(".card").querySelector("h2").append(legend);
+  }
 }
 
 async function load() {
@@ -187,29 +191,33 @@ function render() {
   renderTiles("tiles", TILES.map(({ key, isGauge, ...tile }) => {
     const latest = data[key].at(-1);
     const trend = isGauge ? undefined : data[key].map(point => point.value);
-    return { ...tile, isGauge, trend, note: latest && formatDay(latest.day), value: latest?.value };
+    return { ...tile, isGauge, trend, note: latest && formatDay(latest.day), value: latest?.value, color: latest && ratingColor(key, latest.day, latest.value, ratingBands(key, latest.day, data)) };
   }));
   renderLast24Hours();
   renderNight();
   // All daily charts share one list of days, so a day without data shows as a gap.
   const days = [...new Set(Object.values(data).flat().map(point => point.day).filter(Boolean))].sort();
-  document.getElementById("hint").textContent = "Click a day in any chart below to open it."
-    + (days.length >= USUAL_RANGE_MIN_VALUES ? " Grey bands show your usual range: the middle two thirds of the days shown." : "");
+  document.getElementById("hint").textContent = "Click a day in any chart below to open it. Points and their background go from green (good) over blue and orange to red (bad), bars from deep green over green and blue to grey; the limits are next to each title. Today's steps, distance, calories and training load aren't rated yet, as they still add up."
+    + (days.length >= USUAL_RANGE_MIN_VALUES ? " Dotted lines mark your usual range: the middle two thirds of the days shown." : "");
   for (const specs of Object.values(GROUPS)) {
     // A feed the watch or account doesn't have is left out.
     const shown = specs.filter(({ key, source = key }) => data[source].length);
-    // Pairs go first, as many as it takes for the rest to fill rows of three.
-    const halves = [0, 4, 2][shown.length % 3];
     for (const spec of specs) {
       const card = document.getElementById(spec.key).closest(".card");
       card.hidden = !shown.includes(spec);
-      card.classList.toggle("half", shown.indexOf(spec) < halves);
+      card.classList.toggle("wide", shown.length % 2 === 1 && spec === shown.at(-1));
       if (card.hidden) clearChart(spec.key);
     }
-    for (const { key, source = key, type, usual, series = [{ field: "value" }] } of shown) {
+    for (const { key, source = key, type, usual, series = [{ field: "value", color: "--line" }] } of shown) {
       const byDay = new Map(data[source].map(point => [point.day, point]));
       const lines = series.map(({ field, ...style }) => ({ ...style, values: days.map(day => byDay.get(day)?.[field]) }));
-      renderChart(key, type, days, lines, { onSelect: openDay, usual });
+      // Stacked bars are rated by their total.
+      const values = series.length > 1 ? days.map(day => byDay.get(day)?.value) : lines[0].values;
+      // A day without limits of its own uses those of the day before.
+      const ownBands = days.map(day => ratingBands(key, day, data));
+      const bandsByDay = ownBands.map((_, index) => ownBands.slice(0, index + 1).findLast(Boolean));
+      const colors = days.map((day, index) => ratingColor(key, day, values[index], bandsByDay[index]));
+      renderChart(key, type, days, lines, { onSelect: openDay, usual, rating: { values, colors, bandsByDay } });
     }
   }
 }

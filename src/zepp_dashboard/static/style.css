@@ -1,8 +1,8 @@
 @import "https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5.1.0/index.css";
 
-/* Blue, orange and green stay distinct for color-blind readers in both themes. The sleep
-   stages are ordered, so they are one blue ramp with time awake outside it. The heart rate zones use the
-   colors most watches do: gray, blue, green, orange, red, then purple and pink for the top cycling zones. */
+/* Blue, orange and green stay distinct for color-blind readers in both themes. Deep sleep
+   is violet to stand out from the two blues of light and REM sleep. The heart rate zones use the colors
+   most watches do: gray, blue, green, orange, red, then purple and pink for the top cycling zones. */
 :root {
   color-scheme: light;
   --surface-0: #f4f5f5;
@@ -13,13 +13,19 @@
   --text-secondary: #5f6670;
   --grid: #00000014;
   --track: #e4e6e9;
-  --usual-range: #0000000f;
+  --line: #b4bac2;
   --zone-shade: 0.2;
   --blue: #2f6fd6;
   --orange: #e8710a;
   --green: #1a6e2e;
-  --sleep-deep: #1a4fa3;
-  --sleep-light: #3274d9;
+  --deep-green: #0a6e2a;
+  --mid-green: #45ad55;
+  --good: #1a6e2e;
+  --fair: #2f6fd6;
+  --poor: #cc6600;
+  --bad: #bf1438;
+  --sleep-deep: #6a1b9a;
+  --sleep-light: #2563c4;
   --sleep-rem: #8ab8ff;
   --zone-0: #7b838e;
   --zone-1: #4a515b;
@@ -40,13 +46,19 @@
   --text-secondary: #9da3ab;
   --grid: #ffffff12;
   --track: #2a2e34;
-  --usual-range: #ffffff14;
+  --line: #565d67;
   --zone-shade: 0.12;
   --blue: #5794f2;
   --orange: #e8710a;
   --green: #48a566;
-  --sleep-deep: #1f60c4;
-  --sleep-light: #5794f2;
+  --deep-green: #2fa555;
+  --mid-green: #93e0a6;
+  --good: #5fc07c;
+  --fair: #5794f2;
+  --poor: #ee9a2e;
+  --bad: #ec4060;
+  --sleep-deep: #8a2fc0;
+  --sleep-light: #3f7be0;
   --sleep-rem: #8ab8ff;
   --zone-0: #7f8791;
   --zone-1: #c3c8cf;
@@ -82,7 +94,7 @@ nav a:hover { color: var(--text-primary); }
 nav a[aria-current="page"] { color: var(--text-primary); box-shadow: 0 2px var(--orange); }
 main { display: grid; gap: 8px; max-width: 1800px; margin: 0 auto; padding: 8px 10px 24px; }
 main > * { min-width: 0; margin: 0; }
-h2 { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 8px; font-size: 12.5px; font-weight: 500; }
+h2 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin: 0 0 8px; font-size: 12.5px; font-weight: 500; }
 summary { padding: 8px 2px; font-weight: 500; cursor: pointer; }
 .muted { color: var(--text-secondary); font-weight: 400; }
 
@@ -122,17 +134,16 @@ summary { padding: 8px 2px; font-weight: 500; cursor: pointer; }
 .tile.gauge svg { display: block; height: 68px; margin: 0 auto; }
 .tile.gauge .tile-value { position: absolute; inset: auto 0 10px; font-size: 24px; text-align: center; }
 
-/* Pages mark the panels that take half a row; the others take a third. */
-.charts { display: grid; gap: 8px; grid-template-columns: repeat(6, 1fr); }
-.charts .card { grid-column: span 2; }
-.charts .card.half { grid-column: span 3; }
-@media (max-width: 1000px) {
-  .charts .card { grid-column: span 3; }
+/* Two in a row leaves room for a number at each of 30 days; pages mark a last panel without a neighbor. */
+.charts { display: grid; gap: 8px; grid-template-columns: repeat(2, 1fr); }
+.charts .card.wide { grid-column: span 2; }
+@media (max-width: 800px) {
+  .charts { grid-template-columns: 1fr; }
+  .charts .card.wide { grid-column: auto; }
 }
-@media (max-width: 640px) {
-  .charts .card, .charts .card.half { grid-column: span 6; }
-}
-.chart { position: relative; height: 180px; }
+.rating-key { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 11px; }
+.rating-key i { display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; }
+.chart { position: relative; height: 200px; }
 .timeline { display: grid; gap: 8px; }
 .timeline .chart { height: 130px; }
 /* Tall enough to tell the heart rate zones apart. */
