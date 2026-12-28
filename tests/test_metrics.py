@@ -10,8 +10,9 @@ def encode(value: object) -> str:
     return base64.b64encode(raw).decode()
 
 
-def band_record(day: str, steps: int, sleep: dict[str, int], tz_seconds: int = 3600, data_hr: bytes = b"") -> dict:
-    summary = {"tz": str(tz_seconds), "stp": {"ttl": steps}, "slp": sleep}
+def band_record(day: str, steps: int, sleep: dict[str, int], data_hr: bytes = b"") -> dict:
+    # Zepp sends the winter offset all year.
+    summary = {"tz": "3600", "stp": {"ttl": steps}, "slp": sleep}
     return {"date_time": day, "summary": encode(summary), "data_hr": encode(data_hr)}
 
 
@@ -45,8 +46,8 @@ def test_resting_heart_rate_skips_days_without_value():
 
 def test_heart_rate_maps_minute_bytes_to_timestamps_from_local_midnight():
     # 2026-12-05 00:00 at UTC+1 is 2026-12-04 23:00 UTC.
-    midnight = int(datetime.fromisoformat("2026-12-04T23:00:00+00:00").timestamp())
-    record = band_record("2026-12-05", 0, NO_SLEEP, tz_seconds=3600, data_hr=bytes([60, 254, 0, 72]))
+    midnight = local_ms("2026-07-05") // 1000
+    record = band_record("2026-07-05", 0, NO_SLEEP, data_hr=bytes([60, 254, 0, 72]))
     assert metrics.heart_rate([record], since=midnight) == [
         {"timestamp": midnight, "value": 60},
         {"timestamp": midnight + 180, "value": 72},
@@ -67,7 +68,7 @@ def test_daily_hrv_keeps_the_last_record_of_a_day_and_skips_missing_readings():
 
 
 def test_stages_count_from_the_previous_midnight_and_include_their_last_minute():
-    midnight = int(datetime.fromisoformat("2026-12-04T23:00:00+00:00").timestamp())
+    midnight = local_ms("2026-12-05") // 1000
     sleep = {
         **NO_SLEEP,
         "stage": [{"start": 1430, "stop": 1449, "mode": 4}, {"start": 1450, "stop": 1450, "mode": 7}],
@@ -86,7 +87,7 @@ def test_stages_count_from_the_previous_midnight_and_include_their_last_minute()
 
 
 def test_steps_sum_the_third_byte_of_each_minute_per_quarter_hour():
-    midnight = int(datetime.fromisoformat("2026-12-04T23:00:00+00:00").timestamp())
+    midnight = local_ms("2026-12-05") // 1000
     record = {**band_record("2026-12-05", 0, NO_SLEEP), "data": encode(bytes([120, 9, 10]) * 15 + bytes([80, 9, 1]) * 15)}
     assert metrics.steps([record]) == [
         {"timestamp": midnight, "value": 150},

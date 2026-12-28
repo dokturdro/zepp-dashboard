@@ -2,6 +2,27 @@
 const charts = {};
 let activeRequest = null;
 
+// The theme follows the system until the button picks the other one; picking the system's again undoes that.
+const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+
+function updateTheme() {
+  const theme = localStorage.getItem("theme") ?? (systemDark.matches ? "dark" : "light");
+  document.documentElement.dataset.theme = theme;
+  window.dispatchEvent(new Event("themechange"));
+}
+
+function toggleTheme() {
+  const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  if (theme === (systemDark.matches ? "dark" : "light")) localStorage.removeItem("theme");
+  else localStorage.setItem("theme", theme);
+  updateTheme();
+}
+
+updateTheme();
+systemDark.addEventListener("change", updateTheme);
+// Another open tab picked a theme.
+window.addEventListener("storage", updateTheme);
+
 function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
@@ -192,7 +213,7 @@ const STAGES = {
   deep: { label: "Deep", color: "--sleep-deep" },
 };
 
-// The heart rate zone, 0 to 5, for the zones' lower bounds.
+// The number of the heart rate zone for the zones' lower bounds.
 function zoneOf(bpm, bounds) {
   return bounds.findLastIndex(bound => bpm >= bound);
 }
@@ -215,17 +236,17 @@ function zoneGradient({ ctx, chartArea, scales }, bounds) {
 function drawZones(chart, bounds) {
   const { ctx, chartArea, scales } = chart;
   ctx.save();
-  ctx.globalAlpha = 0.12;
+  ctx.globalAlpha = Number(cssVar("--zone-shade"));
   ctx.fillStyle = zoneGradient(chart, bounds);
   ctx.fillRect(chartArea.left, chartArea.top, chartArea.width, chartArea.height);
   ctx.globalAlpha = 1;
   ctx.fillStyle = cssVar("--text-secondary");
-  ctx.font = `11px ${Chart.defaults.font.family}`;
+  ctx.font = `10px ${Chart.defaults.font.family}`;
   ctx.textBaseline = "middle";
   bounds.forEach((bound, zone) => {
     const low = Math.min(scales.y.getPixelForValue(bound), chartArea.bottom);
     const high = zone + 1 < bounds.length ? Math.max(scales.y.getPixelForValue(bounds[zone + 1]), chartArea.top) : chartArea.top;
-    if (low - high >= 11) ctx.fillText(`Z${zone}`, chartArea.right + 6, (low + high) / 2);
+    if (low - high >= 9) ctx.fillText(`Z${zone}`, chartArea.right + 6, (low + high) / 2);
   });
   ctx.restore();
 }

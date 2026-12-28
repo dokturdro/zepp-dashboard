@@ -39,15 +39,11 @@ def spot_check_windows(since: int, now: int) -> list[tuple[int, int]]:
     return [(start * 1000, min((start + SPOT_CHECK_WINDOW_SECONDS) * 1000 - 1, now * 1000)) for start in starts]
 
 
-def local_midnight(day: date) -> int:
-    return int(datetime.combine(day, datetime.min.time()).timestamp())
-
-
 def dashboard(api: ZeppApi, days: int, now: int) -> dict[str, metrics.Series]:
     today = date.fromtimestamp(now)
     first_day = today - timedelta(days=days - 1)
     # Daily series start at local midnight so the oldest day isn't a partial total.
-    since = local_midnight(first_day)
+    since = metrics.local_midnight(first_day)
     # Records that Zepp buckets by UTC day are fetched a day early to complete the oldest local day.
     since_utc_day = since - DAY_SECONDS
     # Each fetch is a separate round trip to Zepp, so they run in parallel.
@@ -95,7 +91,7 @@ def dashboard(api: ZeppApi, days: int, now: int) -> dict[str, metrics.Series]:
 
 def day_timeline(api: ZeppApi, day: date) -> dict[str, object]:
     """Everything recorded on one day, from falling asleep the evening before (or midnight) to midnight."""
-    midnight, end = local_midnight(day), local_midnight(day + timedelta(days=1))
+    midnight, end = metrics.local_midnight(day), metrics.local_midnight(day + timedelta(days=1))
     fetch_start = midnight - DAY_SECONDS
     window = (fetch_start * 1000, end * 1000 - 1)
     with ThreadPoolExecutor() as pool:

@@ -26,7 +26,7 @@ def login() -> None:
 
 def set_zones(lower_bounds: list[int]) -> None:
     settings.save_zones(lower_bounds)
-    print(f"All workouts now use zones 1 to 5 from {', '.join(map(str, lower_bounds))} bpm.")
+    print(f"All workouts now use zones 1 to {len(lower_bounds)} from {', '.join(map(str, lower_bounds))} bpm.")
 
 
 def serve(port: int) -> None:
@@ -59,7 +59,7 @@ def main() -> None:
     serve_parser = commands.add_parser("serve", help="run the dashboard web server")
     serve_parser.add_argument("--port", type=int, default=8765)
     zones_parser = commands.add_parser("zones", help="use your own heart rate zones for all workouts")
-    zones_parser.add_argument("bpm", type=int, nargs="*", help="the lowest bpm of zones 1 to 5; none to use Zepp's zones")
+    zones_parser.add_argument("bpm", type=int, nargs="*", help="the lowest bpm of zones 1 to 5 or 1 to 7; none to use Zepp's zones")
     args = parser.parse_args()
 
     if args.command == "login":
@@ -69,7 +69,7 @@ def main() -> None:
     elif not args.bpm:
         settings.reset_zones()
         print("Workouts now use the zones Zepp stored with them.")
-    elif len(args.bpm) == 5 and args.bpm[0] > 0 and args.bpm == sorted(set(args.bpm)):
+    elif len(args.bpm) in (5, 7) and args.bpm[0] > 0 and args.bpm == sorted(set(args.bpm)):
         set_zones(args.bpm)
     else:
-        zones_parser.error("give the lowest bpm of zones 1 to 5, in ascending order")
+        zones_parser.error("give the lowest bpm of zones 1 to 5 or 1 to 7, in ascending order")

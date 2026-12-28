@@ -8,7 +8,7 @@ import base64
 import json
 from collections import defaultdict
 from collections.abc import Iterable
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime
 from statistics import mean
 
 from zepp_dashboard.zepp_api import JsonObject
@@ -257,10 +257,13 @@ def _summary(item: JsonObject) -> JsonObject:
     return json.loads(base64.b64decode(item["summary"]))
 
 
+def local_midnight(day: date) -> int:
+    return int(datetime.combine(day, datetime.min.time()).timestamp())
+
+
 def _midnight(item: JsonObject) -> int:
-    """Local midnight at the start of a band record's day, in the watch's time zone."""
-    offset = timezone(timedelta(seconds=int(_summary(item)["tz"])))
-    return int(datetime.combine(date.fromisoformat(item["date_time"]), datetime.min.time(), offset).timestamp())
+    """Local midnight at the start of a band record's day; the record's own `tz` ignores summer time."""
+    return local_midnight(date.fromisoformat(item["date_time"]))
 
 
 def _in_range(value: int, valid_range: tuple[int, int]) -> bool:

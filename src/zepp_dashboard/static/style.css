@@ -2,7 +2,7 @@
 
 /* Blue, orange and green stay distinct for color-blind readers in both themes. The sleep
    stages are ordered, so they are one blue ramp with time awake outside it. The heart rate zones use the
-   colors most watches do: gray, blue, green, orange, red. */
+   colors most watches do: gray, blue, green, orange, red, then purple and pink for the top cycling zones. */
 :root {
   color-scheme: light;
   --surface-0: #f4f5f5;
@@ -14,41 +14,46 @@
   --grid: #00000014;
   --track: #e4e6e9;
   --usual-range: #0000000f;
+  --zone-shade: 0.2;
   --blue: #2f6fd6;
   --orange: #e8710a;
   --green: #1a6e2e;
   --sleep-deep: #1a4fa3;
   --sleep-light: #3274d9;
   --sleep-rem: #8ab8ff;
-  --zone-0: #9aa1ab;
-  --zone-1: #5f6670;
-  --zone-2: var(--blue);
+  --zone-0: #7b838e;
+  --zone-1: #4a515b;
+  --zone-2: #1f56b3;
   --zone-3: var(--green);
   --zone-4: var(--orange);
   --zone-5: #c4162a;
+  --zone-6: #7b3fc4;
+  --zone-7: #d045b8;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --surface-0: #0f1114;
-    --surface-1: #181b1f;
-    --surface-hover: #22262c;
-    --border: #25292f;
-    --text-primary: #d5d8dd;
-    --text-secondary: #9da3ab;
-    --grid: #ffffff12;
-    --track: #2a2e34;
-    --usual-range: #ffffff14;
-    --blue: #5794f2;
-    --orange: #e8710a;
-    --green: #48a566;
-    --sleep-deep: #1f60c4;
-    --sleep-light: #5794f2;
-    --sleep-rem: #8ab8ff;
-    --zone-0: #7f8791;
-    --zone-1: #c3c8cf;
-    --zone-5: #d11f4b;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface-0: #0f1114;
+  --surface-1: #181b1f;
+  --surface-hover: #22262c;
+  --border: #25292f;
+  --text-primary: #d5d8dd;
+  --text-secondary: #9da3ab;
+  --grid: #ffffff12;
+  --track: #2a2e34;
+  --usual-range: #ffffff14;
+  --zone-shade: 0.12;
+  --blue: #5794f2;
+  --orange: #e8710a;
+  --green: #48a566;
+  --sleep-deep: #1f60c4;
+  --sleep-light: #5794f2;
+  --sleep-rem: #8ab8ff;
+  --zone-0: #7f8791;
+  --zone-1: #c3c8cf;
+  --zone-2: var(--blue);
+  --zone-5: #d11f4b;
+  --zone-6: #8650e0;
+  --zone-7: #da66d0;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -93,7 +98,6 @@ summary { padding: 8px 2px; font-weight: 500; cursor: pointer; }
 }
 .controls > :first-child { border-radius: 2px 0 0 2px; }
 .controls > :last-child { border-radius: 0 2px 2px 0; }
-.controls > :only-child { border-radius: 2px; }
 .controls > :hover:enabled { background: var(--surface-hover); }
 .controls > :disabled { color: var(--text-secondary); opacity: 0.5; }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; z-index: 1; }
@@ -132,7 +136,7 @@ summary { padding: 8px 2px; font-weight: 500; cursor: pointer; }
 .timeline { display: grid; gap: 8px; }
 .timeline .chart { height: 130px; }
 /* Tall enough to tell the heart rate zones apart. */
-.timeline .tall .chart { height: 220px; }
+.timeline .tall .chart { height: 300px; }
 [aria-busy="true"] .chart canvas { opacity: 0.3; }
 [aria-busy="true"] .chart::after { content: "Loading…"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-secondary); }
 

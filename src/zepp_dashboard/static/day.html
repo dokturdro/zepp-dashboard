@@ -16,6 +16,7 @@
     <input type="date" id="date" aria-label="Day">
     <button id="next" aria-label="Next day">›</button>
     <button id="refresh" aria-label="Refresh" title="Refresh">⟳</button>
+    <button onclick="toggleTheme()" aria-label="Switch between light and dark" title="Light or dark">◐</button>
   </div>
 </header>
 <main>
@@ -121,7 +122,7 @@ document.getElementById("refresh").addEventListener("click", load);
 document.getElementById("previous").addEventListener("click", () => step(-1));
 document.getElementById("next").addEventListener("click", () => step(1));
 dateInput.addEventListener("change", () => dateInput.value && load());
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+window.addEventListener("themechange", render);
 load();
 </script>
 </body>

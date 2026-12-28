@@ -24,7 +24,10 @@
 <body>
 <header>
   <nav><a href="/">Daily health</a><a href="/day">Day view</a><a href="/workouts" aria-current="page">Workouts</a></nav>
-  <div class="controls"><select id="type" aria-label="Type"><option value="">All types</option></select></div>
+  <div class="controls">
+    <select id="type" aria-label="Type"><option value="">All types</option></select>
+    <button onclick="toggleTheme()" aria-label="Switch between light and dark" title="Light or dark">◐</button>
+  </div>
 </header>
 <main>
   <p id="error" hidden></p>
@@ -52,8 +55,11 @@
   </section>
 </main>
 <script>
-// Zepp's names for its zones, which start at 50/60/70/80/90% of max heart rate.
-const ZONE_NAMES = ["Z0 Below 50%", "Z1 Warm-up", "Z2 Fat burning", "Z3 Aerobic", "Z4 Anaerobic", "Z5 VO2 max"];
+// Names by the number of zones: Zepp's zones below 50% and up to 5, or cycling zones 0 to 7.
+const ZONE_NAMES = {
+  6: ["Below 50%", "Warm-up", "Fat burning", "Aerobic", "Anaerobic", "VO2 max"],
+  8: ["Very easy", "Recovery", "Endurance", "Tempo", "Threshold", "Above threshold", "VO2 max", "Anaerobic"],
+};
 
 const DETAIL_CHARTS = [
   { key: "heartRate", title: "Heart rate (bpm)", tall: true },
@@ -117,7 +123,7 @@ function renderZones(zones) {
   if (!total) return;
   const parts = zones.map((zone, index) => ({
     ...zone,
-    name: ZONE_NAMES[index],
+    name: `Z${index} ${ZONE_NAMES[zones.length][index]}`,
     range: zoneRange(zones, index),
     color: `var(--zone-${index})`,
     share: `${Math.round(zone.seconds / total * 100)}%`,
@@ -216,7 +222,7 @@ async function load() {
 
 addChartCards(document.getElementById("detail-charts"), DETAIL_CHARTS);
 document.getElementById("type").addEventListener("change", renderRows);
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", renderDetailCharts);
+window.addEventListener("themechange", renderDetailCharts);
 load();
 </script>
 </body>
