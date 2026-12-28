@@ -143,6 +143,8 @@ summary { padding: 8px 2px; font-weight: 500; cursor: pointer; }
 }
 .rating-key { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 11px; }
 .rating-key i { display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; }
+.workout-key { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; vertical-align: bottom; white-space: nowrap; }
+.workout-key svg { width: 16px; height: 16px; fill: var(--text-primary); }
 .chart { position: relative; height: 200px; }
 .timeline { display: grid; gap: 8px; }
 .timeline .chart { height: 130px; }

@@ -361,7 +361,36 @@ function drawZones(chart, bounds) {
   ctx.restore();
 }
 
-// Charts on a shared time axis: a crosshair follows the pointer in all of them, and bands shade periods.
+const BAND_ICON_SIZE = 18;
+
+// Marks the shaded periods with their icon just below the top edge. Icons of short periods close together move apart.
+function drawBandIcons({ ctx, chartArea, scales }, bands) {
+  const scale = BAND_ICON_SIZE / 24;
+  let nextFree = chartArea.left;
+  ctx.save();
+  ctx.fillStyle = cssVar("--text-primary");
+  // An outline in the card's color keeps the icons readable on top of the data.
+  ctx.strokeStyle = cssVar("--surface-1");
+  ctx.lineWidth = 4 / scale;
+  ctx.lineJoin = "round";
+  for (const { start, end, icon } of bands) {
+    if (!icon) continue;
+    const middle = scales.x.getPixelForValue((Math.max(start, scales.x.min) + Math.min(end, scales.x.max)) / 2);
+    const left = Math.max(Math.min(middle - BAND_ICON_SIZE / 2, chartArea.right - BAND_ICON_SIZE), nextFree);
+    nextFree = left + BAND_ICON_SIZE + 2;
+    const path = new Path2D(icon);
+    ctx.save();
+    ctx.translate(left, chartArea.top + 4);
+    ctx.scale(scale, scale);
+    ctx.stroke(path);
+    ctx.fill(path);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// Charts on a shared time axis: a crosshair follows the pointer in all of them, and bands shade periods,
+// with an icon if they have an `icon`, an SVG path on a 24 x 24 grid.
 let hoverTime = null;
 const timeline = {
   id: "timeline",
@@ -383,7 +412,9 @@ const timeline = {
     hoverTime = inside ? chart.scales.x.getValueForPixel(event.x) : null;
     for (const other of Object.values(charts)) if (other !== chart && other.options.plugins.timeline) other.draw();
   },
-  afterDatasetsDraw({ ctx, chartArea, scales }) {
+  afterDatasetsDraw(chart, _, { bands = [] }) {
+    const { ctx, chartArea, scales } = chart;
+    drawBandIcons(chart, bands);
     if (hoverTime === null) return;
     const x = scales.x.getPixelForValue(hoverTime);
     ctx.save();
