@@ -57,7 +57,7 @@ def test_summary_converts_zepp_strings_and_names_the_type():
 
 
 def test_unknown_types_are_labelled_with_their_code():
-    assert workouts.summary(history_item(type=85))["type"] == "Other (85)"
+    assert workouts.summary(history_item(type=999))["type"] == "Other (999)"
 
 
 def test_repetitions_add_up_all_groups():

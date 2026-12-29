@@ -11,8 +11,10 @@ from zepp_dashboard.zepp_api import JsonObject
 WORKOUT_TYPES = {
     209: "Commute",
     52: "Strength training",
+    85: "Strength training",
     211: "Road bike",
     47: "MTB",
+    9: "MTB",
     6: "Walk",
 }
 
