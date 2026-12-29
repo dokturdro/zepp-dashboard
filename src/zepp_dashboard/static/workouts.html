@@ -6,25 +6,124 @@
 <title>Workouts</title>
 <link rel="stylesheet" href="/static/style.css">
 <style>
-  tbody tr { cursor: pointer; }
-  tbody tr:hover, tbody tr[aria-selected="true"] { background: var(--surface-hover); }
-  #detail { display: grid; gap: 8px; scroll-margin-top: 52px; }
-  /* The page header wraps to two rows. */
-  @media (max-width: 400px) {
-    #detail { scroll-margin-top: 80px; }
+  svg { fill: currentColor; }
+
+  /* The list: one table body per week, headed by its totals. */
+  tbody th { padding-top: 18px; color: var(--text-primary); font-weight: 600; }
+  tbody th .muted { margin-left: 8px; }
+  tbody:first-of-type th { padding-top: 8px; }
+  .workout { cursor: pointer; }
+  .workout:hover { background: var(--surface-hover); }
+  .workout a { display: inline-flex; align-items: center; gap: 8px; color: inherit; font-weight: 500; text-decoration: none; vertical-align: middle; }
+  .workout svg { width: 18px; height: 18px; }
+  .load { width: 26%; }
+  .load div { display: flex; align-items: center; gap: 10px; }
+  .load span { flex: none; width: 5ch; }
+  .load i { height: 8px; border-radius: 0 2px 2px 0; background: var(--blue); }
+  @media (max-width: 800px) {
+    .extra { display: none; }
+    .load { width: auto; }
+    .load i { display: none; }
   }
-  #detail-title { margin: 8px 2px 0; font-size: 14px; }
-  #detail .tiles { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
-  #detail .tile-value { font-size: 22px; }
-  .zone-bar { display: flex; gap: 1px; height: 28px; margin-bottom: 8px; }
+
+  /* The calendar: a row per week with a cell per day and the week's totals. */
+  .controls button[aria-pressed="true"] { background: var(--surface-hover); box-shadow: inset 0 -2px var(--orange); }
+  #calendar { padding: 0; }
+  #calendar table { table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+  #calendar th { position: sticky; z-index: 1; top: 45px; padding: 6px 8px; background: var(--surface-1); border-bottom: 1px solid var(--border); }
+  #calendar td { height: 84px; padding: 5px; vertical-align: top; white-space: normal; border: 0; border-bottom: 1px solid var(--border); }
+  #calendar td + td { border-left: 1px solid var(--border); }
+  /* Every other month is tinted, to tell where one ends. */
+  #calendar .tinted { background: var(--surface-0); }
+  .date { display: inline-block; min-width: 20px; margin-bottom: 4px; padding: 0 4px; border-radius: 2px; color: var(--text-secondary); font-size: 12px; text-decoration: none; white-space: nowrap; }
+  a.date:hover { background: var(--surface-hover); color: var(--text-primary); }
+  .date.first { color: var(--text-primary); font-weight: 600; }
+  .date.today { background: var(--text-primary); color: var(--surface-1); font-weight: 600; }
+  .date.future { opacity: 0.5; }
+  .entry { position: relative; display: block; overflow: hidden; padding: 4px 7px 8px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 2px; color: inherit; text-decoration: none; }
+  .entry + .entry { margin-top: 4px; }
+  .entry:hover { background: var(--surface-hover); }
+  .entry-type { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+  .entry-type span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .entry-type .muted { flex: none; margin-left: auto; }
+  .entry svg { flex: none; width: 18px; height: 18px; }
+  .entry-figures { display: flex; flex-wrap: wrap; gap: 0 8px; font-variant-numeric: tabular-nums; }
+  .entry i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--blue); }
+  .week-total { font-variant-numeric: tabular-nums; }
+  .week-total strong { display: block; font-size: 16px; font-weight: 600; }
+  .week-total span { display: block; }
+  .week-total i { display: block; height: 6px; margin-top: 6px; border-radius: 0 2px 2px 0; background: var(--blue); }
+  @media (max-width: 1250px) {
+    /* The icon and the tooltip name the type. */
+    .entry-type span:first-of-type { display: none; }
+  }
+  @media (max-width: 800px) {
+    /* Days keep only the icons, and the week's totals stand in a line above them. */
+    #calendar thead { display: none; }
+    #calendar tr { display: grid; grid-template-columns: repeat(7, 1fr); }
+    #calendar td { min-width: 0; height: auto; min-height: 60px; padding: 3px; }
+    #calendar .week-total { grid-column: 1 / -1; order: -1; display: flex; align-items: baseline; gap: 12px; min-height: 0; padding: 12px 8px 4px; border: 0; }
+    .week-total strong { font-size: 14px; }
+    .week-total i, .entry-type span, .entry-figures { display: none; }
+    .date { padding: 0 2px; font-size: 11px; }
+    .entry { padding: 4px 0 8px; }
+    .entry-type { justify-content: center; }
+  }
+
+  #detail { display: grid; gap: 8px; }
+  #detail > * { min-width: 0; }
+  #summary { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px 40px; padding: 14px; }
+  #identity { display: flex; align-items: center; gap: 14px; }
+  #identity svg { flex: none; width: 56px; height: 56px; padding: 12px; border-radius: 50%; background: var(--surface-hover); }
+  #identity h1 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.3; }
+  dl { display: grid; gap: 1px 8px; margin: 0; }
+  dt { color: var(--text-secondary); }
+  dd { margin: 0; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #headline { grid-auto-flow: column; grid-template-rows: auto auto; gap: 0 28px; }
+  #headline dd { font-size: 24px; line-height: 1.25; }
+  #facts { display: flex; flex-wrap: wrap; gap: 12px 36px; }
+  #facts dl { grid-template-columns: auto auto; align-content: start; }
+  #facts dt { text-align: right; }
+
+  /* The traces share one time axis, so the charts touch and only the last one shows the times. */
+  .trace { display: grid; grid-template-columns: 144px 1fr; border-top: 1px solid var(--border); }
+  .trace > * { min-width: 0; }
+  .trace .chart { height: 112px; }
+  .trace.main .chart { height: 210px; }
+  .trace.last .chart { height: 134px; }
+  .trace.main.last .chart { height: 232px; }
+  .trace-label { display: flex; flex-direction: column; justify-content: center; }
+  .trace-label h3 { margin: 0; font-size: 13px; font-weight: 500; }
+  .trace-live { min-height: 26px; font-size: 18px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  @media (max-width: 800px) {
+    .trace { grid-template-columns: 1fr; padding-top: 6px; }
+    .trace-label { flex-flow: row wrap; justify-content: start; align-items: baseline; gap: 0 8px; }
+    .trace-live { margin-left: auto; font-size: 14px; min-height: 20px; }
+  }
+
+  #zone-rows td { padding: 4px 8px; border: 0; }
+  #zone-rows td:first-child { font-weight: 600; }
+  #zone-rows .bar { width: 100%; }
+  #zone-rows .bar div { height: 16px; background: var(--track); }
+  #zone-rows .bar i { display: block; height: 100%; }
+  #zone-rows .num { font-weight: 600; }
+  @media (max-width: 500px) {
+    #zone-rows .muted { display: none; }
+  }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="/static/charts.js"></script>
+<script src="/static/icons.js"></script>
 </head>
 <body>
 <header>
-  <nav><a href="/">Daily health</a><a href="/day">Day view</a><a href="/workouts" aria-current="page">Workouts</a></nav>
+  <nav><a href="/">Daily health</a><a href="/day">Day view</a><a href="/workouts" id="all" aria-current="page">Workouts</a></nav>
   <div class="controls">
+    <button id="back" hidden>All workouts</button>
+    <button id="earlier" aria-label="Earlier workout" title="Earlier workout" hidden>‹</button>
+    <button id="later" aria-label="Later workout" title="Later workout" hidden>›</button>
+    <button id="show-list">List</button>
+    <button id="show-calendar">Calendar</button>
     <select id="type" aria-label="Type"><option value="">All types</option></select>
     <button onclick="toggleTheme()" aria-label="Switch between light and dark" title="Light or dark">◐</button>
   </div>
@@ -32,27 +131,38 @@
 <main>
   <p id="error" hidden></p>
   <section id="detail" hidden>
-    <h2 id="detail-title"></h2>
-    <div class="tiles" id="detail-tiles"></div>
-    <div class="card" id="zones">
-      <h2>Heart rate zones (moving time)</h2>
-      <div class="zone-bar" id="zone-bar"></div>
-      <ul class="legend" id="zone-legend"></ul>
+    <div class="card" id="summary">
+      <div id="identity"></div>
+      <dl id="headline"></dl>
+      <div id="facts"></div>
     </div>
-    <div class="timeline" id="detail-charts"></div>
+    <div class="card" id="timeline">
+      <h2><span id="timeline-time"></span><span class="muted" id="timeline-note"></span></h2>
+      <div id="traces"></div>
+    </div>
+    <div class="card" id="zones">
+      <h2>Time in heart rate zones</h2>
+      <div class="table-wrap"><table><tbody id="zone-rows"></tbody></table></div>
+    </div>
   </section>
-  <section class="card table-wrap">
-    <table>
+  <section class="card table-wrap" id="list" hidden>
+    <table id="weeks">
       <thead>
         <tr>
-          <th>Date</th><th>Type</th><th class="num">Duration</th><th class="num">Distance</th>
-          <th class="num">Avg speed</th><th class="num">Avg HR</th><th class="num">Max HR</th><th class="num">Calories</th><th class="num">Load</th>
+          <th>Date</th><th>Workout</th><th class="num">Duration</th><th class="num">Distance</th>
+          <th class="num extra">Avg speed</th><th class="num">Avg HR</th><th class="num extra">Max HR</th>
+          <th class="num extra">Calories</th><th class="load">Load</th>
         </tr>
       </thead>
-      <tbody id="rows"></tbody>
     </table>
-    <p class="muted" id="status">Loading workouts…</p>
   </section>
+  <section class="card" id="calendar" hidden>
+    <table>
+      <thead><tr id="weekdays"></tr></thead>
+      <tbody id="calendar-weeks"></tbody>
+    </table>
+  </section>
+  <p class="muted" id="status">Loading workouts…</p>
 </main>
 <script>
 // Names by the number of zones: Zepp's zones below 50% and up to 5, or cycling zones 0 to 7.
@@ -61,168 +171,549 @@ const ZONE_NAMES = {
   8: ["Very easy", "Recovery", "Endurance", "Tempo", "Threshold", "Above threshold", "VO2 max", "Anaerobic"],
 };
 
-const DETAIL_CHARTS = [
-  { key: "heartRate", title: "Heart rate (bpm)", tall: true },
-  { key: "speed", title: "Speed (km/h)" },
-  { key: "altitude", title: "Altitude (m)" },
-  { key: "power", title: "Power (W)" },
+const TRACES = [
+  { key: "heartRate", title: "Heart rate", unit: "bpm", isMain: true },
+  // Single readings jump by tens of watts.
+  { key: "power", title: "Power, 10 s average", unit: "W", averageSeconds: 10, color: "--violet", beginAtZero: true },
+  { key: "speed", title: "Speed", unit: "km/h", color: "--blue", beginAtZero: true },
+  { key: "altitude", title: "Altitude", unit: "m", color: "--zone-0" },
 ];
 
-let allWorkouts = [];
-let selectedRow = null;
-let selectedZones = null;
-let selectedDetail = null;
+// While the watch records, some feed has a reading every few seconds; a longer silence in all of them is a pause.
+const MAX_READING_INTERVAL_SECONDS = 5;
+// How old a reading may be to stand for the time under the pointer.
+const MAX_HOVER_AGE_SECONDS = 10;
 
-function formatStart(timestamp) {
-  return new Date(timestamp * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+let allWorkouts = [];
+// The open workout with its zones, points per trace and pauses; null in the list.
+let opened = null;
+// Where the list or calendar was scrolled to when a workout was opened from it.
+let listScroll = 0;
+
+const byId = id => document.getElementById(id);
+
+function element(tag, text = "", className = "") {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = className;
+  return node;
+}
+
+function formatStart(timestamp, options) {
+  return new Date(timestamp * 1000).toLocaleString([], {
+    weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", ...options,
+  });
+}
+
+function formatDistance(meters) {
+  return `${(meters / 1000).toFixed(1)} km`;
+}
+
+function averageSpeed(workout) {
+  return `${(workout.distanceMeters / workout.durationSeconds * 3.6).toFixed(1)} km/h`;
+}
+
+function shownWorkouts() {
+  const type = byId("type").value;
+  return allWorkouts.filter(workout => !type || workout.type === type);
+}
+
+function addDays(date, days) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+}
+
+function mondayOf(date) {
+  return addDays(date, -((date.getDay() + 6) % 7));
+}
+
+function startDate(workout) {
+  return new Date(workout.start * 1000);
+}
+
+function total(workouts, field) {
+  return workouts.reduce((sum, workout) => sum + (workout[field] ?? 0), 0);
+}
+
+function workoutCount(workouts) {
+  return workouts.length === 1 ? "1 workout" : `${workouts.length} workouts`;
+}
+
+// Bars show load against the highest of all workouts, so they keep their scale when the type is filtered.
+function highestLoad() {
+  return Math.max(1, ...allWorkouts.map(workout => workout.load ?? 0));
+}
+
+function workoutAddress(workout) {
+  return `/workouts?id=${workout.trackId}`;
+}
+
+// Opens a workout in this page when `node` is clicked.
+function openOnClick(node, workout) {
+  node.addEventListener("click", event => {
+    // The link opens a new tab with Ctrl, Cmd or Shift as usual.
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    listScroll = window.scrollY;
+    history.pushState(null, "", workoutAddress(workout));
+    route();
+  });
+}
+
+// The list
+
+function weekHeading(monday, workouts) {
+  const load = element("th", "", "load");
+  load.append(element("div"));
+  load.firstChild.append(element("span", total(workouts, "load"), "num"));
+  const row = element("tr");
+  const week = element("th", new Intl.DateTimeFormat([], { dateStyle: "medium" }).formatRange(monday, addDays(monday, 6)));
+  week.colSpan = 2;
+  week.append(element("span", workoutCount(workouts), "muted"));
+  const distance = total(workouts, "distanceMeters");
+  row.append(
+    week,
+    element("th", formatDuration(total(workouts, "durationSeconds")), "num"),
+    element("th", distance ? formatDistance(distance) : "", "num"),
+    element("th", "", "extra"),
+    element("th"),
+    element("th", "", "extra"),
+    element("th", total(workouts, "calories"), "num extra"),
+    load,
+  );
+  return row;
 }
 
 // Distance-based columns are blank for workouts without GPS distance (e.g. strength training).
-function columns(workout) {
+function workoutRow(workout, maxLoad) {
   const hasDistance = workout.distanceMeters > 0;
-  return [
-    { text: formatStart(workout.start) },
-    { text: workout.type },
-    { text: formatDuration(workout.durationSeconds), num: true },
-    { text: hasDistance ? `${(workout.distanceMeters / 1000).toFixed(1)} km` : "–", num: true },
-    { text: hasDistance ? `${(workout.distanceMeters / workout.durationSeconds * 3.6).toFixed(1)} km/h` : "–", num: true },
-    { text: workout.avgHeartRate || "–", num: true },
-    { text: workout.maxHeartRate || "–", num: true },
-    { text: workout.calories, num: true },
-    { text: workout.load ?? "–", num: true },
-  ];
+  const row = element("tr", "", "workout");
+  const link = element("a");
+  link.href = workoutAddress(workout);
+  link.innerHTML = workoutIconSvg(workout.type);
+  link.append(workout.type);
+  const name = element("td");
+  name.append(link);
+  const load = element("td", "", "load");
+  if (workout.load !== null) {
+    const bar = element("i");
+    bar.style.width = `calc((100% - 5ch - 10px) * ${workout.load / maxLoad})`;
+    const figure = element("div");
+    figure.append(element("span", workout.load, "num"), bar);
+    load.append(figure);
+  }
+  row.append(
+    element("td", formatStart(workout.start)),
+    name,
+    element("td", formatDuration(workout.durationSeconds), "num"),
+    element("td", hasDistance ? formatDistance(workout.distanceMeters) : "", "num"),
+    element("td", hasDistance ? averageSpeed(workout) : "", "num extra"),
+    element("td", workout.avgHeartRate || "", "num"),
+    element("td", workout.maxHeartRate || "", "num extra"),
+    element("td", workout.calories, "num extra"),
+    load,
+  );
+  openOnClick(row, workout);
+  return row;
 }
 
-function renderRows() {
-  const type = document.getElementById("type").value;
-  const shown = allWorkouts.filter(workout => !type || workout.type === type);
-  document.getElementById("rows").replaceChildren(...shown.map(workout => {
-    const row = document.createElement("tr");
-    for (const { text, num } of columns(workout)) {
-      const cell = row.insertCell();
-      cell.textContent = text;
-      if (num) cell.className = "num";
-    }
-    row.addEventListener("click", () => showDetail(workout, row));
-    return row;
+function renderList() {
+  const maxLoad = highestLoad();
+  const weeks = Map.groupBy(shownWorkouts(), workout => mondayOf(startDate(workout)).getTime());
+  for (const body of [...byId("weeks").tBodies]) body.remove();
+  byId("weeks").append(...[...weeks].map(([monday, workouts]) => {
+    const body = element("tbody");
+    body.append(weekHeading(new Date(monday), workouts), ...workouts.map(workout => workoutRow(workout, maxLoad)));
+    return body;
   }));
-  const status = document.getElementById("status");
-  status.textContent = shown.length ? `${shown.length} workouts` : "No workouts";
+}
+
+// The calendar
+
+function dateLabel(day, isFirstShown) {
+  const today = isoDay(new Date());
+  const isFuture = isoDay(day) > today;
+  const isFirst = day.getDate() === 1 || isFirstShown;
+  const label = element(isFuture ? "span" : "a", isFirst ? formatDay(isoDay(day)) : day.getDate(), "date");
+  if (!isFuture) {
+    label.href = `/day?date=${isoDay(day)}`;
+    label.title = "Open the day view";
+  }
+  label.classList.toggle("first", isFirst);
+  label.classList.toggle("today", isoDay(day) === today);
+  label.classList.toggle("future", isFuture);
+  return label;
+}
+
+function calendarEntry(workout, maxLoad) {
+  const entry = element("a", "", "entry");
+  const distance = workout.distanceMeters > 0 ? formatDistance(workout.distanceMeters) : "";
+  entry.href = workoutAddress(workout);
+  entry.title = [
+    `${workout.type}, ${formatTime(workout.start)}`,
+    formatDuration(workout.durationSeconds),
+    distance,
+    workout.avgHeartRate ? `avg ${workout.avgHeartRate} bpm` : "",
+    workout.load === null ? "" : `load ${workout.load}`,
+  ].filter(Boolean).join(" · ");
+  const type = element("div", "", "entry-type");
+  type.innerHTML = workoutIconSvg(workout.type);
+  type.append(element("span", workout.type));
+  if (workout.load !== null) type.append(element("span", `Load ${workout.load}`, "muted"));
+  const figures = element("div", "", "entry-figures");
+  figures.append(element("strong", formatDuration(workout.durationSeconds)), element("span", distance));
+  const bar = element("i");
+  bar.style.width = `${(workout.load ?? 0) / maxLoad * 100}%`;
+  entry.append(type, figures, bar);
+  openOnClick(entry, workout);
+  return entry;
+}
+
+function weekTotalCell(workouts, maxWeekLoad) {
+  const cell = element("td", "", "week-total");
+  if (!workouts.length) return cell;
+  const distance = total(workouts, "distanceMeters");
+  const load = total(workouts, "load");
+  const bar = element("i");
+  bar.style.width = `${load / maxWeekLoad * 100}%`;
+  cell.append(element("strong", formatDuration(total(workouts, "durationSeconds"))));
+  if (distance) cell.append(element("span", formatDistance(distance)));
+  cell.append(element("span", `Load ${load}`), element("span", workoutCount(workouts), "muted"), bar);
+  return cell;
+}
+
+// Every week from this one back to the first with a workout, the newest on top like in the list.
+function renderCalendar() {
+  const shown = shownWorkouts();
+  const byDay = Map.groupBy(shown, workout => isoDay(startDate(workout)));
+  const maxLoad = highestLoad();
+  const allWeeks = Map.groupBy(allWorkouts, workout => mondayOf(startDate(workout)).getTime());
+  const maxWeekLoad = Math.max(1, ...[...allWeeks.values()].map(workouts => total(workouts, "load")));
+  const oldest = shown.length ? mondayOf(startDate(shown.at(-1))) : null;
+  const newest = mondayOf(new Date());
+  const rows = [];
+  for (let monday = newest; oldest && monday >= oldest; monday = addDays(monday, -7)) {
+    const days = Array.from({ length: 7 }, (_, index) => addDays(monday, index));
+    const row = element("tr");
+    row.append(...days.map(day => {
+      const cell = element("td", "", day.getMonth() % 2 ? "" : "tinted");
+      const workouts = (byDay.get(isoDay(day)) ?? []).toReversed();
+      cell.append(dateLabel(day, day.getTime() === newest.getTime()), ...workouts.map(workout => calendarEntry(workout, maxLoad)));
+      return cell;
+    }), weekTotalCell(days.flatMap(day => byDay.get(isoDay(day)) ?? []), maxWeekLoad));
+    rows.push(row);
+  }
+  byId("calendar-weeks").replaceChildren(...rows);
+}
+
+function renderOverviews() {
+  renderList();
+  renderCalendar();
+  const { length } = shownWorkouts();
+  byId("status").textContent = length ? workoutCount({ length }) : "No workouts";
+}
+
+function isCalendar() {
+  return localStorage.getItem("workoutView") === "calendar";
+}
+
+// The browser remembers the choice for the next visit.
+function chooseView(view) {
+  localStorage.setItem("workoutView", view);
+  listScroll = 0;
+  route();
+}
+
+// One workout
+
+function definitions(list, facts) {
+  list.replaceChildren(...facts.flatMap(([label, value]) => [element("dt", label), element("dd", value)]));
+  return list;
+}
+
+// Only what this workout has; Zepp leaves out what doesn't apply to its type.
+function renderSummary(workout) {
+  const withUnit = (value, unit) => value === null ? null : `${value.toLocaleString()} ${unit}`;
+  const known = facts => facts.filter(([, value]) => value !== null);
+  const hasDistance = workout.distanceMeters > 0;
+
+  byId("identity").innerHTML = workoutIconSvg(workout.type);
+  const title = element("div");
+  title.append(element("h1", workout.type), element("span", formatStart(workout.start, { year: "numeric" }), "muted"));
+  byId("identity").append(title);
+
+  definitions(byId("headline"), known([
+    ["Distance", hasDistance ? formatDistance(workout.distanceMeters) : null],
+    [workout.pauseSeconds ? "Moving time" : "Duration", formatDuration(workout.durationSeconds)],
+    ["Load", workout.load],
+  ]));
+
+  const groups = [
+    [
+      ["Avg speed", hasDistance ? averageSpeed(workout) : null],
+      ["Ascent", withUnit(workout.ascentMeters, "m")],
+      ["Descent", withUnit(workout.descentMeters, "m")],
+    ],
+    [
+      ["Avg HR", withUnit(workout.avgHeartRate || null, "bpm")],
+      ["Max HR", withUnit(workout.maxHeartRate || null, "bpm")],
+      ["Min HR", withUnit(workout.minHeartRate || null, "bpm")],
+    ],
+    [["Avg power", withUnit(workout.avgPower, "W")], ["Max power", withUnit(workout.maxPower, "W")]],
+    [
+      ["Aerobic effect", withUnit(workout.aerobicEffect, "/ 5")],
+      ["Anaerobic effect", withUnit(workout.anaerobicEffect, "/ 5")],
+      ["Calories", workout.calories.toLocaleString()],
+    ],
+    [["Paused", workout.pauseSeconds ? formatDuration(workout.pauseSeconds) : null], ["Reps counted", workout.reps]],
+  ];
+  byId("facts").replaceChildren(...groups.map(known).filter(facts => facts.length)
+    .map(facts => definitions(element("dl"), facts)));
+}
+
+// The pauses as { start, end } in seconds since the start. Zepp counts none in workouts without them, where a
+// silence means that the watch had no reading.
+function findPauses(workout, detail) {
+  if (!workout.pauseSeconds) return [];
+  const times = [...new Set(TRACES.flatMap(({ key }) => detail[key].map(point => point.elapsed)))].sort((a, b) => a - b);
+  return times.slice(1)
+    .map((end, index) => ({ start: times[index], end }))
+    .filter(({ start, end }) => end - start > MAX_READING_INTERVAL_SECONDS);
+}
+
+// Points by moving time: pauses are cut out, and a point without a value breaks the line there.
+function movingPoints(readings, pauses) {
+  const points = [];
+  let paused = 0;
+  let next = 0;
+  for (const { elapsed, value } of readings) {
+    while (next < pauses.length && elapsed >= pauses[next].end) {
+      points.push({ x: pauses[next].start - paused, y: null });
+      paused += pauses[next].end - pauses[next].start;
+      next += 1;
+    }
+    points.push({ x: elapsed - paused, y: value, elapsed });
+  }
+  return points;
+}
+
+// Replaces each value by the mean of the last `seconds`, starting anew after a pause.
+function smoothed(points, seconds) {
+  let first = 0;
+  let sum = 0;
+  return points.map((point, index) => {
+    if (point.y === null) {
+      first = index + 1;
+      sum = 0;
+      return point;
+    }
+    sum += point.y;
+    for (; points[first].x <= point.x - seconds; first++) sum -= points[first].y;
+    return { ...point, y: Math.round(sum / (index - first + 1)) };
+  });
+}
+
+function traceRange(key, workout, readings) {
+  const values = readings.map(point => point.value);
+  const highest = values.reduce((a, b) => Math.max(a, b), -Infinity);
+  if (key === "heartRate") return `avg ${workout.avgHeartRate} · max ${workout.maxHeartRate}`;
+  if (key === "power") return workout.avgPower === null ? `max ${highest}` : `avg ${workout.avgPower} · max ${workout.maxPower}`;
+  if (key === "speed") return `max ${highest}`;
+  return `${Math.round(values.reduce((a, b) => Math.min(a, b), Infinity))} to ${Math.round(highest)}`;
+}
+
+function renderTraces() {
+  if (!opened?.points) return;
+  const { workout, detail, points, pauses, zones } = opened;
+  const shown = TRACES.filter(({ key }) => points[key].length);
+  byId("timeline").hidden = shown.length === 0;
+  const end = Math.max(0, ...shown.map(({ key }) => points[key].at(-1).x));
+  const tickSeconds = [60, 300, 600, 1800, 3600, 7200].find(seconds => end / seconds <= 10) ?? 14400;
+  const ticks = Array.from({ length: Math.floor(end / tickSeconds) + 1 }, (_, index) => index * tickSeconds);
+  let paused = 0;
+  const marks = pauses.map(pause => {
+    const mark = pause.start - paused;
+    paused += pause.end - pause.start;
+    return mark;
+  });
+  const axis = { start: 0, end, ticks, format: formatDuration, marks };
+  for (const { key, unit, color, beginAtZero } of TRACES) {
+    const row = byId(key).closest(".trace");
+    const isLast = key === shown.at(-1)?.key;
+    row.hidden = !points[key].length;
+    row.classList.toggle("last", isLast);
+    if (row.hidden) continue;
+    row.querySelector(".trace-range").textContent = `${traceRange(key, workout, detail[key])} ${unit}`;
+    const zoneBounds = key === "heartRate" ? zones.map(zone => zone.minBpm) : undefined;
+    renderTimeChart(key, "line", [{ points: points[key], color }], axis, { gap: 60, zoneBounds, trace: { showTimes: isLast, beginAtZero } });
+  }
+  byId("timeline-note").textContent = pauses.length ? "Dashed lines mark pauses, which are left out" : "";
+  renderHover();
+}
+
+// The values of all traces at the time under the pointer.
+function renderHover() {
+  if (!opened?.points) return;
+  const { workout, points, zones } = opened;
+  let elapsed;
+  for (const { key, unit } of TRACES) {
+    const point = hoverTime === null ? undefined : points[key].findLast(({ x, y }) => y !== null && x <= hoverTime);
+    const isCurrent = point && hoverTime - point.x <= MAX_HOVER_AGE_SECONDS;
+    if (isCurrent) elapsed ??= point.elapsed;
+    const zone = isCurrent && key === "heartRate" ? ` · Z${zoneOf(point.y, zones.map(({ minBpm }) => minBpm))}` : "";
+    byId(key).closest(".trace").querySelector(".trace-live").textContent = isCurrent ? `${point.y} ${unit}${zone}` : "";
+  }
+  const label = opened.pauses.length ? "Moving time" : "Time";
+  byId("timeline-time").textContent = hoverTime === null ? label
+    : `${label} ${formatDuration(hoverTime)}${elapsed === undefined ? "" : ` · ${formatTime(workout.start + elapsed)}`}`;
 }
 
 function zoneRange(zones, index) {
-  if (index === 0) return `< ${zones[1].minBpm} bpm`;
-  if (index === zones.length - 1) return `${zones[index].minBpm}+ bpm`;
-  return `${zones[index].minBpm}–${zones[index + 1].minBpm - 1} bpm`;
+  if (index === 0) return `< ${zones[1].minBpm}`;
+  if (index === zones.length - 1) return `${zones[index].minBpm}+`;
+  return `${zones[index].minBpm}–${zones[index + 1].minBpm - 1}`;
 }
 
 // Workouts recorded without heart rate have no zone time, so the section is hidden for them.
 function renderZones(zones) {
   const total = zones.reduce((sum, zone) => sum + zone.seconds, 0);
-  document.getElementById("zones").hidden = total === 0;
-  if (!total) return;
-  const parts = zones.map((zone, index) => ({
-    ...zone,
-    name: `Z${index} ${ZONE_NAMES[zones.length][index]}`,
-    range: zoneRange(zones, index),
-    color: `var(--zone-${index})`,
-    share: `${Math.round(zone.seconds / total * 100)}%`,
-  }));
-  document.getElementById("zone-bar").replaceChildren(...parts.filter(part => part.seconds).map(part => {
-    const block = document.createElement("div");
-    block.style.flex = part.seconds;
-    block.style.background = part.color;
-    block.title = `${part.name} (${part.range}): ${formatDuration(part.seconds)}, ${part.share}`;
-    return block;
-  }));
-  document.getElementById("zone-legend").replaceChildren(...parts.map(part => {
-    const item = document.createElement("li");
-    item.innerHTML = `<span class="swatch"></span><span></span><span class="muted"></span>`;
-    const [swatch, name, value] = item.children;
-    swatch.style.background = part.color;
-    name.textContent = `${part.name} · ${part.range}`;
-    value.textContent = `${formatDuration(part.seconds)} · ${part.share}`;
-    return item;
+  const longest = Math.max(...zones.map(zone => zone.seconds));
+  byId("zones").hidden = total === 0;
+  byId("zone-rows").replaceChildren(...zones.map(({ seconds }, index) => {
+    const share = seconds / total * 100;
+    const row = element("tr");
+    const bar = element("td", "", "bar");
+    bar.innerHTML = `<div><i style="width: ${seconds / longest * 100}%; background: var(--zone-${index})"></i></div>`;
+    row.append(
+      element("td", `Z${index}`),
+      element("td", ZONE_NAMES[zones.length][index]),
+      element("td", `${zoneRange(zones, index)} bpm`, "muted"),
+      bar,
+      element("td", seconds ? formatDuration(seconds) : "", "num"),
+      element("td", seconds && share < 0.1 ? "<0.1%" : `${share.toFixed(1)}%`, "num"),
+    );
+    return row;
   }));
 }
 
-function renderDetailCharts() {
-  if (!selectedDetail) return;
-  const end = Math.max(...DETAIL_CHARTS.map(({ key }) => selectedDetail[key].at(-1)?.elapsed ?? 0));
-  const tickSeconds = [60, 300, 600, 1800, 3600, 7200].find(seconds => end / seconds <= 10) ?? 14400;
-  const ticks = Array.from({ length: Math.floor(end / tickSeconds) + 1 }, (_, index) => index * tickSeconds);
-  const axis = { start: 0, end, ticks, format: formatDuration };
-  for (const { key } of DETAIL_CHARTS) {
-    const points = selectedDetail[key].map(({ elapsed, value }) => ({ x: elapsed, y: value }));
-    document.getElementById(key).closest(".card").hidden = points.length === 0;
-    if (points.length) {
-      const zoneBounds = key === "heartRate" ? selectedZones.map(zone => zone.minBpm) : undefined;
-      renderTimeChart(key, "line", [{ points }], axis, { gap: 60, zoneBounds });
-    }
+async function openWorkout(workout) {
+  opened = { workout };
+  hoverTime = null;
+  const shown = shownWorkouts();
+  const position = shown.indexOf(workout);
+  byId("later").disabled = position <= 0;
+  byId("earlier").disabled = position === -1 || position === shown.length - 1;
+  document.title = `${workout.type}, ${formatStart(workout.start)}`;
+  renderSummary(workout);
+
+  // Until the readings arrive, one empty chart shows that they are loading.
+  for (const { key, isMain } of TRACES) {
+    clearChart(key);
+    const row = byId(key).closest(".trace");
+    row.hidden = !isMain;
+    for (const text of row.querySelectorAll(".trace-range, .trace-live")) text.textContent = "";
+  }
+  byId("timeline-time").textContent = byId("timeline-note").textContent = "";
+  byId("timeline").hidden = false;
+  byId("zones").hidden = true;
+
+  const params = new URLSearchParams({ trackid: workout.trackId, source: workout.source });
+  const detail = await fetchJson(`/api/workouts/detail?${params}`);
+  if (opened?.workout !== workout) return;
+  if (!detail) {
+    byId("timeline").hidden = true;
+    return;
+  }
+  const pauses = findPauses(workout, detail);
+  opened = {
+    workout,
+    detail,
+    pauses,
+    zones: detail.heartRateZones ?? workout.heartRateZones,
+    points: Object.fromEntries(TRACES.map(({ key, averageSeconds }) => {
+      const points = movingPoints(detail[key], pauses);
+      return [key, averageSeconds ? smoothed(points, averageSeconds) : points];
+    })),
+  };
+  renderZones(opened.zones);
+  renderTraces();
+}
+
+// Shows what the address names: one workout, or the list or calendar.
+function route() {
+  const id = new URLSearchParams(location.search).get("id");
+  const workout = allWorkouts.find(({ trackId }) => trackId === id);
+  // Leaving a workout that is still loading.
+  activeRequest?.abort();
+  byId("error").hidden = true;
+  byId("detail").hidden = !workout;
+  byId("list").hidden = Boolean(workout) || isCalendar();
+  byId("calendar").hidden = Boolean(workout) || !isCalendar();
+  byId("status").hidden = Boolean(workout);
+  byId("show-list").setAttribute("aria-pressed", !isCalendar());
+  byId("show-calendar").setAttribute("aria-pressed", isCalendar());
+  for (const button of ["back", "earlier", "later"]) byId(button).hidden = !workout;
+  for (const control of ["show-list", "show-calendar", "type"]) byId(control).hidden = Boolean(workout);
+  if (workout) {
+    openWorkout(workout);
+    window.scrollTo(0, 0);
+  } else {
+    opened = null;
+    document.title = "Workouts";
+    window.scrollTo(0, listScroll);
   }
 }
 
-// Tiles for what this workout has; Zepp leaves out what doesn't apply to its type.
-function detailTiles(workout) {
-  const [, , duration, distance, speed] = columns(workout);
-  return [
-    { label: "Duration", value: duration.text },
-    { label: "Paused", value: workout.pauseSeconds ? formatDuration(workout.pauseSeconds) : null },
-    { label: "Distance", value: workout.distanceMeters ? distance.text : null },
-    { label: "Avg speed", value: workout.distanceMeters ? speed.text : null },
-    { label: "Ascent", value: workout.ascentMeters, unit: "m" },
-    { label: "Descent", value: workout.descentMeters, unit: "m" },
-    { label: "Avg HR", value: workout.avgHeartRate || null, unit: "bpm" },
-    { label: "Min HR", value: workout.minHeartRate, unit: "bpm" },
-    { label: "Max HR", value: workout.maxHeartRate || null, unit: "bpm" },
-    { label: "Avg power", value: workout.avgPower, unit: "W" },
-    { label: "Max power", value: workout.maxPower, unit: "W" },
-    { label: "Reps counted", value: workout.reps },
-    { label: "Calories", value: workout.calories },
-    { label: "Training load", value: workout.load },
-    { label: "Aerobic effect", value: workout.aerobicEffect, unit: "/ 5" },
-    { label: "Anaerobic effect", value: workout.anaerobicEffect, unit: "/ 5" },
-  ].filter(tile => tile.value !== null);
+function showList(event) {
+  if (!opened) return;
+  event.preventDefault();
+  history.pushState(null, "", "/workouts");
+  route();
 }
 
-async function showDetail(workout, row) {
-  selectedRow?.removeAttribute("aria-selected");
-  row.setAttribute("aria-selected", "true");
-  selectedRow = row;
-
-  const detail = document.getElementById("detail");
-  document.getElementById("detail-title").textContent = `${workout.type} · ${formatStart(workout.start)}`;
-  renderTiles("detail-tiles", detailTiles(workout));
-  document.getElementById("zones").hidden = true;
-  detail.hidden = false;
-  detail.scrollIntoView({ behavior: "smooth", block: "start" });
-
-  selectedDetail = null;
-  for (const { key } of DETAIL_CHARTS) clearChart(key);
-  const params = new URLSearchParams({ trackid: workout.trackId, source: workout.source });
-  const data = await fetchJson(`/api/workouts/detail?${params}`);
-  if (!data) return;
-  selectedZones = data.heartRateZones ?? workout.heartRateZones;
-  selectedDetail = data;
-  renderZones(selectedZones);
-  renderDetailCharts();
+// Moves within the list as it is filtered, newest first. Like the day view, this doesn't add to the history,
+// so that the browser's back button returns to the list.
+function step(offset) {
+  const shown = shownWorkouts();
+  const workout = shown[shown.indexOf(opened.workout) + offset];
+  history.replaceState(null, "", `/workouts?id=${workout.trackId}`);
+  route();
 }
 
 async function load() {
   const loaded = await fetchJson("/api/workouts");
   if (!loaded) {
-    document.getElementById("status").textContent = "Workouts could not be loaded.";
+    byId("status").textContent = "Workouts could not be loaded.";
     return;
   }
   allWorkouts = loaded;
   const types = [...new Set(allWorkouts.map(workout => workout.type))].sort();
-  document.getElementById("type").append(...types.map(type => new Option(type, type)));
-  renderRows();
+  byId("type").append(...types.map(type => new Option(type, type)));
+  renderOverviews();
+  route();
 }
 
-addChartCards(document.getElementById("detail-charts"), DETAIL_CHARTS);
-document.getElementById("type").addEventListener("change", renderRows);
-window.addEventListener("themechange", renderDetailCharts);
+byId("traces").append(...TRACES.map(({ key, title, isMain }) => {
+  const row = element("div", "", `trace ${isMain ? "main" : ""}`);
+  row.innerHTML = `<div class="trace-label"><h3></h3><span class="trace-range muted"></span><span class="trace-live"></span></div>
+    <div class="chart"><canvas id="${key}"></canvas></div>`;
+  row.querySelector("h3").textContent = title;
+  return row;
+}));
+byId("weekdays").append(
+  ...Array.from({ length: 7 }, (_, index) =>
+    element("th", addDays(mondayOf(new Date()), index).toLocaleDateString([], { weekday: "short" }))),
+  element("th", "Week"),
+);
+byId("type").addEventListener("change", renderOverviews);
+byId("show-list").addEventListener("click", () => chooseView("list"));
+byId("show-calendar").addEventListener("click", () => chooseView("calendar"));
+byId("back").addEventListener("click", showList);
+byId("all").addEventListener("click", showList);
+byId("earlier").addEventListener("click", () => step(1));
+byId("later").addEventListener("click", () => step(-1));
+window.addEventListener("popstate", route);
+window.addEventListener("hovertime", renderHover);
+window.addEventListener("themechange", renderTraces);
 load();
 </script>
 </body>

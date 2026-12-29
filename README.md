@@ -4,7 +4,7 @@ Local web dashboard for Amazfit health data, read from the Zepp cloud through it
 
 - **Daily health:** 7, 30 or 90 days of heart, stress, recovery, sleep, activity, training load and weight. Points and bars show their value, colored from good to bad by the rules of thumb in [`ratings.js`](src/zepp_dashboard/static/ratings.js). Dotted lines mark your usual range, the middle two thirds of the days shown. Click a day to open it.
 - **Day view:** one day on a shared time axis, from falling asleep to midnight: sleep stages and naps, heart rate, stress, BioCharge, heart rate variability, respiratory rate, SpO2 and steps, with workouts shaded and marked with an icon.
-- **Workouts:** heart rate colored by zone, speed, altitude and power over time, time per zone, training load and training effect.
+- **Workouts:** all workouts by week with weekly totals, as a list or a calendar. Click one to open it, laid out like in Intervals.icu: its figures, then heart rate colored by zone, power, speed and altitude on one axis of moving time, then time per zone. Point at the charts to read all values at that moment.
 
 Charts without data for your watch are hidden. The pages follow the system's light or dark theme; the ◐ button switches it. Keep using the Zepp app as usual; the dashboard reads what it syncs.
 

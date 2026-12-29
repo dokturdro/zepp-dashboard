@@ -43,6 +43,10 @@ function formatDuration(seconds) {
   return hours ? `${hours}:${minutes}:${rest}` : `${minutes}:${rest}`;
 }
 
+function isoDay(date) {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, "0")).join("-");
+}
+
 function formatDay(day) {
   return new Date(`${day}T00:00`).toLocaleDateString([], { day: "numeric", month: "short" });
 }
@@ -328,28 +332,30 @@ function zoneOf(bpm, bounds) {
   return bounds.findLastIndex(bound => bpm >= bound);
 }
 
-// Colors a chart by height: each zone's color from its lower bound up to the next one.
-function zoneGradient({ ctx, chartArea, scales }, bounds) {
+// Colors a chart by height: each zone's color from its lower bound up to the next one. `alpha` is two hex digits.
+function zoneGradient({ ctx, chartArea, scales }, bounds, alpha = "") {
   if (!chartArea) return undefined;
   const { top, bottom, height } = chartArea;
   const gradient = ctx.createLinearGradient(0, bottom, 0, top);
   const position = bpm => Math.min(Math.max((bottom - scales.y.getPixelForValue(bpm)) / height, 0), 1);
   bounds.forEach((bound, zone) => {
-    const color = cssVar(`--zone-${zone}`);
+    const color = cssVar(`--zone-${zone}`) + alpha;
     gradient.addColorStop(position(bound), color);
     gradient.addColorStop(zone + 1 < bounds.length ? position(bounds[zone + 1]) : 1, color);
   });
   return gradient;
 }
 
-// Shades the zones behind the line and names them in the right margin.
-function drawZones(chart, bounds) {
+// Names the zones in the right margin and, unless the area below the line is filled, shades them behind it.
+function drawZones(chart, bounds, shade) {
   const { ctx, chartArea, scales } = chart;
   ctx.save();
-  ctx.globalAlpha = Number(cssVar("--zone-shade"));
-  ctx.fillStyle = zoneGradient(chart, bounds);
-  ctx.fillRect(chartArea.left, chartArea.top, chartArea.width, chartArea.height);
-  ctx.globalAlpha = 1;
+  if (shade) {
+    ctx.globalAlpha = Number(cssVar("--zone-shade"));
+    ctx.fillStyle = zoneGradient(chart, bounds);
+    ctx.fillRect(chartArea.left, chartArea.top, chartArea.width, chartArea.height);
+    ctx.globalAlpha = 1;
+  }
   ctx.fillStyle = cssVar("--text-secondary");
   ctx.font = `10px ${Chart.defaults.font.family}`;
   ctx.textBaseline = "middle";
@@ -362,6 +368,7 @@ function drawZones(chart, bounds) {
 }
 
 const BAND_ICON_SIZE = 18;
+const TRACE_FILL_ALPHA = "38";
 
 // Marks the shaded periods with their icon just below the top edge. Icons of short periods close together move apart.
 function drawBandIcons({ ctx, chartArea, scales }, bands) {
@@ -390,13 +397,14 @@ function drawBandIcons({ ctx, chartArea, scales }, bands) {
 }
 
 // Charts on a shared time axis: a crosshair follows the pointer in all of them, and bands shade periods,
-// with an icon if they have an `icon`, an SVG path on a 24 x 24 grid.
+// with an icon if they have an `icon`, an SVG path on a 24 x 24 grid. Dashed lines stand at the times in `marks`.
+// A "hovertime" event on the window tells the page that `hoverTime` changed.
 let hoverTime = null;
 const timeline = {
   id: "timeline",
-  beforeDatasetsDraw(chart, _, { bands = [], zoneBounds }) {
+  beforeDatasetsDraw(chart, _, { bands = [], marks = [], zoneBounds, trace }) {
     const { ctx, chartArea, scales } = chart;
-    if (zoneBounds) drawZones(chart, zoneBounds);
+    if (zoneBounds) drawZones(chart, zoneBounds, !trace);
     ctx.save();
     ctx.globalAlpha = 0.15;
     for (const { start, end, color } of bands) {
@@ -405,12 +413,23 @@ const timeline = {
       ctx.fillStyle = cssVar(color);
       ctx.fillRect(left, chartArea.top, right - left, chartArea.height);
     }
+    ctx.globalAlpha = 0.6;
+    ctx.strokeStyle = cssVar("--text-secondary");
+    ctx.setLineDash([3, 3]);
+    for (const time of marks) {
+      const x = scales.x.getPixelForValue(time);
+      ctx.beginPath();
+      ctx.moveTo(x, chartArea.top);
+      ctx.lineTo(x, chartArea.bottom);
+      ctx.stroke();
+    }
     ctx.restore();
   },
   afterEvent(chart, { event }) {
     const inside = event.type !== "mouseout" && chart.isPointInArea(event);
     hoverTime = inside ? chart.scales.x.getValueForPixel(event.x) : null;
     for (const other of Object.values(charts)) if (other !== chart && other.options.plugins.timeline) other.draw();
+    window.dispatchEvent(new Event("hovertime"));
   },
   afterDatasetsDraw(chart, _, { bands = [] }) {
     const { ctx, chartArea, scales } = chart;
@@ -427,15 +446,18 @@ const timeline = {
   },
 };
 
-// Each series is { points: [{ x, y }], label, color }; `axis` is { start, end, ticks, format, bands }.
+// Each series is { points: [{ x, y }], label, color }; `axis` is { start, end, ticks, format, bands, marks }.
 // Lines break where points are more than `gap` seconds apart. `categories` turns points into spans,
 // { x: [start, end], y: category, color, label }. `zoneBounds`, the lower bound of each heart rate zone,
-// colors the line and background by zone.
-function renderTimeChart(id, type, series, axis, { gap = 300, categories, zoneBounds, legend = series.length > 1 } = {}) {
+// colors the line and background by zone. `trace` is for one of several charts stacked in a card: it fills the area
+// below the line and leaves the hovered value to the page; { showTimes, beginAtZero } are its options.
+function renderTimeChart(id, type, series, axis, { gap = 300, categories, zoneBounds, trace, legend = series.length > 1 } = {}) {
   clearChart(id);
   applyTheme();
   const dots = type === "scatter";
   const zoneColor = ({ chart }) => zoneGradient(chart, zoneBounds);
+  const zoneFill = ({ chart }) => zoneGradient(chart, zoneBounds, TRACE_FILL_ALPHA);
+  const fillColor = color => cssVar(color) + (trace ? TRACE_FILL_ALPHA : "");
   charts[id] = new Chart(document.getElementById(id), {
     type,
     plugins: [timeline],
@@ -443,14 +465,15 @@ function renderTimeChart(id, type, series, axis, { gap = 300, categories, zoneBo
       datasets: series.map(({ points, label, color = "--blue" }) => ({
         label,
         data: points,
-        backgroundColor: zoneBounds ? zoneColor : categories ? points.map(point => cssVar(point.color)) : cssVar(color),
+        fill: trace ? "start" : false,
+        backgroundColor: zoneBounds ? (trace ? zoneFill : zoneColor) : categories ? points.map(point => cssVar(point.color)) : fillColor(color),
         borderColor: zoneBounds ? zoneColor : cssVar(color),
         borderWidth: type === "line" ? 1.5 : 0,
         borderSkipped: false,
         barPercentage: categories ? 1 : 0.9,
         categoryPercentage: 1,
         pointRadius: dots ? 2.5 : 0,
-        pointHoverRadius: 4,
+        pointHoverRadius: trace ? 0 : 4,
         spanGaps: gap,
       })),
     },
@@ -460,9 +483,10 @@ function renderTimeChart(id, type, series, axis, { gap = 300, categories, zoneBo
       indexAxis: categories ? "y" : "x",
       interaction: categories ? { mode: "nearest", intersect: true } : { mode: "nearest", axis: "x", intersect: false },
       plugins: {
-        timeline: { bands: axis.bands, zoneBounds },
+        timeline: { bands: axis.bands, marks: axis.marks, zoneBounds, trace },
         legend: { display: legend },
         tooltip: {
+          enabled: !trace,
           callbacks: {
             title: ([item]) => item && (categories ? item.raw.label : axis.format(item.parsed.x)),
             ...(zoneBounds && {
@@ -485,15 +509,17 @@ function renderTimeChart(id, type, series, axis, { gap = 300, categories, zoneBo
           max: axis.end,
           // Bar charts would otherwise pad the axis and no longer line up with the rest.
           offset: false,
+          display: !trace || trace.showTimes,
           grid: { display: false },
           afterBuildTicks: scale => { scale.ticks = axis.ticks.map(value => ({ value })); },
           ticks: { maxRotation: 0, callback: axis.format },
         },
         y: {
           ...(categories && { type: "category", labels: categories }),
+          beginAtZero: trace?.beginAtZero ?? false,
           grid: { color: cssVar("--grid") },
           border: { display: false },
-          ticks: { maxTicksLimit: 6 },
+          ticks: { maxTicksLimit: trace ? 5 : 6 },
           // One width for all charts keeps their time axes aligned.
           afterFit: scale => { scale.width = 44; },
         },

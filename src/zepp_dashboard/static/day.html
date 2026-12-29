@@ -54,15 +54,11 @@ let data = null;
 
 addChartCards(document.getElementById("timeline"), CHARTS);
 
-function isoDay(date) {
-  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, "0")).join("-");
-}
-
 // Names a workout next to the icon that marks it in the charts.
 function workoutKey({ type, start, end }) {
   const key = document.createElement("span");
   key.className = "workout-key";
-  key.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${workoutIcon(type)}"/></svg>`;
+  key.innerHTML = workoutIconSvg(type);
   key.append(`${type} ${formatTime(start)}–${formatTime(end)}`);
   return key;
 }

@@ -14,3 +14,7 @@ const OTHER_WORKOUT_ICON = "M7.5 4A5.5 5.5 0 0 0 2 9.5c0 .5.09 1 .22 1.5H6.3l1.2
 function workoutIcon(type) {
   return WORKOUT_ICONS[type] ?? OTHER_WORKOUT_ICON;
 }
+
+function workoutIconSvg(type) {
+  return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${workoutIcon(type)}"/></svg>`;
+}
