@@ -1,8 +1,8 @@
 @import "https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5.1.0/index.css";
 
 /* Blue, orange and green stay distinct for color-blind readers in both themes. Deep sleep
-   is violet to stand out from the two blues of light and REM sleep. The heart rate zones use the colors
-   most watches do: gray, blue, green, orange, red, then purple and pink for the top cycling zones. */
+   is violet to stand out from the two blues of light and REM sleep. Heart rate zones 1 to 7 use the
+   colors of Intervals.icu, which are the same in both themes; it has no zone 0, which is gray here. */
 :root {
   color-scheme: light;
   --surface-0: #f4f5f5;
@@ -28,13 +28,13 @@
   --sleep-light: #2563c4;
   --sleep-rem: #8ab8ff;
   --zone-0: #7b838e;
-  --zone-1: #4a515b;
-  --zone-2: #1f56b3;
-  --zone-3: var(--green);
-  --zone-4: var(--orange);
-  --zone-5: #c4162a;
-  --zone-6: #7b3fc4;
-  --zone-7: #d045b8;
+  --zone-1: #009e80;
+  --zone-2: #009e00;
+  --zone-3: #ffcb0e;
+  --zone-4: #ff7f0e;
+  --zone-5: #dd0447;
+  --zone-6: #6633cc;
+  --zone-7: #504861;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -61,11 +61,6 @@
   --sleep-light: #3f7be0;
   --sleep-rem: #8ab8ff;
   --zone-0: #7f8791;
-  --zone-1: #c3c8cf;
-  --zone-2: var(--blue);
-  --zone-5: #d11f4b;
-  --zone-6: #8650e0;
-  --zone-7: #da66d0;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
