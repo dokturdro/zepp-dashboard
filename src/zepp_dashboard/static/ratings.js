@@ -23,7 +23,7 @@ const middleIsGood = ([good, fair, poor], labels) => ({
   labels,
 });
 
-// The bar charts have a scale of their own: deep green, green, blue and grey.
+// Bar charts where more is better have a scale of their own: deep green, green, blue and grey.
 const BAR_COLORS = ["--deep-green", "--mid-green", "--blue", "--text-secondary"];
 const barColors = rating => ({
   ...rating,
@@ -36,9 +36,9 @@ const RATINGS = {
   sleepScore: highIsGood([90, 80, 60]),
   sleepHours: barColors(highIsGood([7, 6, 5])),
   // The National Sleep Foundation counts up to 20 minutes awake as good sleep.
-  awake: barColors(lowIsGood([20, 40, 60])),
+  awake: lowIsGood([20, 40, 60]),
   // Naps of an hour or more go along with a higher risk of heart disease.
-  napMinutes: barColors(lowIsGood([30, 60, 90])),
+  napMinutes: lowIsGood([30, 60, 90]),
   readiness: highIsGood([85, 70, 60]),
   spo2: highIsGood([95, 93, 90]),
   // Zepp's own bands: relaxed, normal, medium, high.
@@ -51,7 +51,7 @@ const RATINGS = {
   // About the same limits as for steps, at 0.8 m each.
   distance: { ...barColors(highIsGood([8, 6, 4])), addsUp: true },
   // There is no common rule for these.
-  calories: { ...barColors(highIsGood([1000, 600, 300])), addsUp: true },
+  calories: { ...barColors(highIsGood([2000, 1000, 500])), addsUp: true },
   respiratoryRate: middleIsGood([[12, 20], [10, 22], [8, 25]], ["12–20", "10–22", "8–25", "outside"]),
   skinTemperature: middleIsGood([[-0.3, 0.3], [-0.6, 0.6], [-1, 1]], ["within ±0.3", "±0.6", "±1", "beyond"]),
   hrv: {

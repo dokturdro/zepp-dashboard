@@ -197,7 +197,7 @@ function render() {
   renderNight();
   // All daily charts share one list of days, so a day without data shows as a gap.
   const days = [...new Set(Object.values(data).flat().map(point => point.day).filter(Boolean))].sort();
-  document.getElementById("hint").textContent = "Click a day in any chart below to open it. Points and their background go from green (good) over blue and orange to red (bad), bars from deep green over green and blue to grey; the limits are next to each title. Today's steps, distance, calories and training load aren't rated yet, as they still add up."
+  document.getElementById("hint").textContent = "Click a day in any chart below to open it. Points, awake time and naps go from green (good) over blue and orange to red (bad), other bars from deep green over green and blue to grey; the limits are next to each title. Today's steps, distance, calories and training load aren't rated yet, as they still add up."
     + (days.length >= USUAL_RANGE_MIN_VALUES ? " Dotted lines mark your usual range: the middle two thirds of the days shown." : "");
   for (const specs of Object.values(GROUPS)) {
     // A feed the watch or account doesn't have is left out.
